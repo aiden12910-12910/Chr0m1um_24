@@ -28,11 +28,11 @@ button{font:inherit}.layout{display:grid;grid-template-columns:245px minmax(0,1f
   <div class="side-bottom"><strong>System readiness</strong><p>Dashboard interface initialized. Runtime connection has not been configured.</p></div>
 </aside>
 <main class="main">
-  <header class="top"><div><div class="eyebrow">Workspace / Overview</div><h1 id="page-title">Dashboard</h1></div><div class="top-right"><div class="pill">● &nbsp; UI preview · v0.1.0</div><div class="avatar" title="Not signed in">?</div></div></header>
+  <header class="top"><div><div class="eyebrow">Workspace / Overview</div><h1 id="page-title">Dashboard</h1></div><div class="top-right"><div class="pill" id="api-indicator">● &nbsp; API checking · v0.1.0</div><div class="avatar" title="Not signed in">?</div></div></header>
   <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your browser runtime control panel. Connect a runtime to begin monitoring its status.</p></div><div class="tag">● &nbsp; Setup required</div></section>
-  <div class="section-head"><h3>Connection overview</h3><span>Live data · Not connected</span></div>
+  <div class="section-head"><h3>Connection overview</h3><span id="connection-summary">Checking API connection…</span></div>
   <section class="grid" aria-label="Connection status cards">
-    <article class="card"><div class="card-top">Website <span class="card-icon">⌂</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Endpoint health not checked</p></article>
+    <article class="card"><div class="card-top">Backend API <span class="card-icon">⌂</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Cloudflare Worker health endpoint</p></article>
     <article class="card"><div class="card-top">Authentication <span class="card-icon">♙</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>GitHub OAuth is not connected</p></article>
     <article class="card"><div class="card-top">Cloudflare <span class="card-icon">◈</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>Turnstile verification is pending</p></article>
     <article class="card"><div class="card-top">Colab runtime <span class="card-icon">▤</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>No runtime data source connected</p></article>
@@ -44,12 +44,13 @@ button{font:inherit}.layout{display:grid;grid-template-columns:245px minmax(0,1f
   <div class="section-head"><h3>Runtime activity</h3><span>Waiting for connection</span></div>
   <section class="wide-grid">
     <div class="panel"><h4>Recent events</h4><div class="empty"><strong>No events yet</strong>Runtime events will appear here after a data source is connected.</div></div>
-    <div class="panel"><h4>Configuration</h4><div class="rows"><div class="row"><span>Frontend</span><b>Initialized</b></div><div class="row"><span>Backend API</span><b>Not connected</b></div><div class="row"><span>GitHub OAuth</span><b>Pending</b></div><div class="row"><span>Turnstile</span><b>Pending</b></div><div class="row"><span>Runtime bridge</span><b>Not connected</b></div></div></div>
+    <div class="panel"><h4>Configuration</h4><div class="rows"><div class="row"><span>Frontend</span><b>Initialized</b></div><div class="row"><span>Backend API</span><b id="backend-state">Checking…</b></div><div class="row"><span>GitHub OAuth</span><b>Pending</b></div><div class="row"><span>Turnstile</span><b>Pending</b></div><div class="row"><span>Runtime bridge</span><b>Not connected</b></div></div></div>
   </section>
   <footer class="footer"><span>Chr0m1um_24 · Experimental control interface</span><span>Telemetry is never simulated · Unknown means no verified data</span></footer>
 </main>
 </div>
 <script>
+const API_BASE = 'https://chr0m1um-24-api.aidenliu2026.workers.dev';
 const title=document.getElementById('page-title');
 document.querySelectorAll('[data-page]').forEach(button=>button.addEventListener('click',()=>{
  document.querySelectorAll('[data-page]').forEach(item=>item.classList.remove('active'));
@@ -62,6 +63,27 @@ document.querySelectorAll('[data-page]').forEach(button=>button.addEventListener
    document.querySelector('.welcome p').textContent='Your browser runtime control panel. Connect a runtime to begin monitoring its status.';
  }
 }));
+async function refreshApiStatus(){
+ const indicator=document.getElementById('api-indicator');
+ const backend=document.getElementById('backend-state');
+ const summary=document.getElementById('connection-summary');
+ try{
+   const response=await fetch(API_BASE+'/api/status',{method:'GET',cache:'no-store'});
+   if(!response.ok) throw new Error('HTTP '+response.status);
+   const data=await response.json();
+   if(!data.ok || data.api!=='online') throw new Error('Unexpected API response');
+   indicator.textContent='●  API online · v'+data.version;
+   backend.textContent='Online';
+   summary.textContent='Worker API connected · Runtime telemetry unavailable';
+ }catch(error){
+   indicator.textContent='●  API unavailable · v0.1.0';
+   backend.textContent='Offline';
+   summary.textContent='Could not reach the Worker API';
+   console.error('Chr0m1um_24 API connection failed:',error);
+ }
+}
+refreshApiStatus();
+setInterval(refreshApiStatus,30000);
 </script>
 </body>
 </html>
