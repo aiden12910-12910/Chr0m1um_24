@@ -11,7 +11,11 @@ export async function onRequestGet({request,env}) {
   const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{method:"POST",headers,body:JSON.stringify({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,code,redirect_uri:CALLBACK_URL})});
   if (!tokenResponse.ok) return fail("GitHub token exchange failed.");
   const tokenData=await tokenResponse.json();
-  if (!tokenData.access_token) return fail("GitHub did not return an access token.");
+  if (!tokenData.access_token) {
+    const error=typeof tokenData.error==="string" ? tokenData.error : "unknown_error";
+    const description=typeof tokenData.error_description==="string" ? tokenData.error_description : "No description provided by GitHub.";
+    return fail(`GitHub OAuth error: ${error} — ${description}`);
+  }
   const userResponse=await fetch("https://api.github.com/user",{headers:{Authorization:"Bearer "+tokenData.access_token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"Chr0m1um-24"}});
   if (!userResponse.ok) return fail("Could not verify the GitHub account.");
   const user=await userResponse.json();
