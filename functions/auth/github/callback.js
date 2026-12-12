@@ -20,5 +20,7 @@ export async function onRequestGet({request,env}) {
   }
   const session=await makeSignedCookie({id:user.id,login:user.login,name:user.name||user.login,avatar_url:user.avatar_url,exp:Date.now()+SESSION_MAX_AGE*1000},env,SESSION_COOKIE,SESSION_MAX_AGE);
   const responseHeaders=new Headers({Location:"/","Cache-Control":"no-store"});
-  responseHeaders.append("Set-Cookie",session);\n  responseHeaders.append("Set-Cookie",clearCookie(STATE_COOKIE_NAME));\n  return new Response(null,{status:302,headers:responseHeaders});
+  responseHeaders.append("Set-Cookie",session);
+  responseHeaders.append("Set-Cookie",clearCookie(STATE_COOKIE_NAME));
+  return new Response(null,{status:302,headers:responseHeaders});
 }
