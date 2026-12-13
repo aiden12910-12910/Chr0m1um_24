@@ -154,7 +154,8 @@ class Chr0m1umRemoteBrowser:
                     await self._handle_offer(result["session_id"], result["sdp"])
                 await asyncio.sleep(1)
             except Exception as exc:
-                print("[Chr0m1um] signaling poll:", type(exc).__name__)
+                # Include the HTTP status/error detail, but never print request headers or tokens.
+                print("[Chr0m1um] signaling poll:", type(exc).__name__, str(exc)[:240])
                 await asyncio.sleep(4)
 
     async def _handle_offer(self, session_id: str, sdp: str):
