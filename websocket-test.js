@@ -67,6 +67,9 @@
       } else if (message.type === "peer_connected") {
         setStatus("Both WebSocket endpoints connected.");
         addLog("Colab runtime connected.");
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: "panel_hello", message: "Hello from Chr0m1um panel." }));
+        }
       } else if (message.type === "runtime_hello") {
         addLog("Colab says: " + String(message.message || "connected"));
       } else if (message.type === "runtime_ack") {
