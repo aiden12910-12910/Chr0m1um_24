@@ -32,7 +32,12 @@ export async function onRequestPost({ request, env }) {
   });
   const verified = await verification.json().catch(() => ({ ok: false }));
   if (!verification.ok || !verified.ok) {
-    return Response.json({ ok: false, error: "turnstile_verification_failed" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+    return Response.json({
+      ok: false,
+      error: "turnstile_verification_failed",
+      error_codes: Array.isArray(verified.error_codes) ? verified.error_codes : ["siteverify_unavailable"],
+      hostname: verified.hostname || null
+    }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
   const payload = {
     v: 1,
