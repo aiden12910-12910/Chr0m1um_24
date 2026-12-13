@@ -27,7 +27,7 @@ function json(data, status = 200, origin = "") {
 function b64url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function fromB64url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -40,7 +40,7 @@ async function hmac(value, secret) {
 }
 async function validTicket(request, env) {
   if (!env.PANEL_BRIDGE_SECRET || env.PANEL_BRIDGE_SECRET.length < 32) return null;
-  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const dot = token.lastIndexOf(".");
   if (dot < 1) return null;
   const payloadPart = token.slice(0, dot), signature = token.slice(dot + 1);
