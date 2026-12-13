@@ -39,9 +39,9 @@
     const session = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(r => r.json());
     if (!session.authenticated) throw new Error("Sign in with the authorized GitHub account first.");
     const issued = await fetch("/api/remote/ticket", {
-      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}"
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: window.chr0m1umTurnstileToken || "" })
     }).then(async r => { const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || "Could not issue connection ticket"); return d; });
-    ticket = issued.ticket; sessionId = issued.session_id; pollAbort = false;
+    ticket = issued.ticket; sessionId = issued.session_id; window.chr0m1umTurnstileToken = ""; pollAbort = false;
     pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     pc.addTransceiver("video", { direction: "recvonly" });
     channel = pc.createDataChannel("chr0m1um-control", { ordered: true });
