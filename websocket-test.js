@@ -6,7 +6,14 @@
   const disconnectButton = $("ws-test-disconnect");
   const status = $("ws-test-state");
   const log = $("ws-test-log");
+  const screen = $("remote-screen");
+  const placeholder = $("remote-placeholder");
+  const video = $("remote-video");
   let socket = null;
+  let frameImage = null;
+  let lastObjectUrl = null;
+  let frameCount = 0;
+  let firstFrameLogged = false;
 
   function setStatus(value) { status.textContent = value; }
   function addLog(value) {
@@ -18,6 +25,40 @@
   function setBusy(connected) {
     connectButton.disabled = connected;
     disconnectButton.disabled = !connected;
+  }
+  function showFrame(blob) {
+    if (!frameImage) {
+      frameImage = document.createElement("img");
+      frameImage.alt = "Live remote Chromium viewport";
+      Object.assign(frameImage.style, {
+        position: "absolute", inset: "0", width: "100%", height: "100%",
+        objectFit: "contain", background: "#05080e", zIndex: "3"
+      });
+      screen.appendChild(frameImage);
+    }
+    if (lastObjectUrl) URL.revokeObjectURL(lastObjectUrl);
+    lastObjectUrl = URL.createObjectURL(blob);
+    frameImage.src = lastObjectUrl;
+    if (placeholder) placeholder.style.display = "none";
+    if (video) video.style.display = "none";
+    frameCount++;
+    if (!firstFrameLogged) {
+      firstFrameLogged = true;
+      addLog("First live JPEG frame displayed (" + blob.size.toLocaleString() + " bytes).");
+    }
+    if (frameCount % 30 === 0) {
+      setStatus("Receiving live frames · " + frameCount + " frames");
+    }
+  }
+  function clearFrame() {
+    if (lastObjectUrl) URL.revokeObjectURL(lastObjectUrl);
+    lastObjectUrl = null;
+    if (frameImage) frameImage.remove();
+    frameImage = null;
+    if (placeholder) placeholder.style.display = "";
+    if (video) video.style.display = "";
+    frameCount = 0;
+    firstFrameLogged = false;
   }
   async function connect() {
     setStatus("Checking GitHub session…");
@@ -31,7 +72,7 @@
       : (window.chr0m1umTurnstileToken || "");
     if (!turnstileToken) throw new Error("Complete the Cloudflare verification first.");
 
-    setStatus("Creating a protected test session…");
+    setStatus("Creating a protected stream session…");
     const issuedResponse = await fetch("/api/remote/ticket", {
       method: "POST",
       credentials: "same-origin",
@@ -47,17 +88,18 @@
     url.searchParams.set("role", "panel");
     url.searchParams.set("session_id", issued.session_id);
     url.searchParams.set("ticket", issued.ticket);
-    setStatus("Waiting for Colab WebSocket…");
+    setStatus("Waiting for Colab stream…");
     socket = new WebSocket(url.toString());
+    socket.binaryType = "blob";
     socket.addEventListener("open", () => {
       setBusy(true);
-      setStatus("Panel WebSocket connected · waiting for Colab");
+      setStatus("Panel connected · waiting for Colab frames");
       addLog("Panel WebSocket opened.");
-      socket.send(JSON.stringify({ type: "panel_hello", message: "Hello from Chr0m1um panel." }));
+      socket.send(JSON.stringify({ type: "panel_hello", message: "Start browser JPEG stream." }));
     });
     socket.addEventListener("message", event => {
       if (typeof event.data !== "string") {
-        addLog("Received binary frame (" + event.data.size + " bytes).");
+        showFrame(event.data);
         return;
       }
       let message;
@@ -65,16 +107,13 @@
       if (message.type === "relay_connected") {
         addLog("Relay accepted panel connection.");
       } else if (message.type === "peer_connected") {
-        setStatus("Both WebSocket endpoints connected.");
+        setStatus("Colab connected · waiting for first frame");
         addLog("Colab runtime connected.");
         if (socket && socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({ type: "panel_hello", message: "Hello from Chr0m1um panel." }));
+          socket.send(JSON.stringify({ type: "panel_hello", message: "Start browser JPEG stream." }));
         }
       } else if (message.type === "runtime_hello") {
         addLog("Colab says: " + String(message.message || "connected"));
-      } else if (message.type === "runtime_ack") {
-        setStatus("SUCCESS · two-way WebSocket communication works.");
-        addLog("Colab received the panel message and replied.");
       } else if (message.type === "peer_disconnected") {
         setStatus("Colab runtime disconnected.");
         addLog("Runtime disconnected.");
@@ -84,12 +123,13 @@
     });
     socket.addEventListener("close", event => {
       setBusy(false);
-      if (socket) socket = null;
+      socket = null;
       setStatus("WebSocket closed (" + event.code + ").");
+      clearFrame();
       addLog("WebSocket closed.");
     });
     socket.addEventListener("error", () => {
-      setStatus("WebSocket connection error · check Worker relay binding.");
+      setStatus("WebSocket connection error · check Worker relay.");
       addLog("WebSocket error.");
     });
   }
@@ -107,6 +147,7 @@
     if (socket) socket.close(1000, "Panel disconnected");
     socket = null;
     setBusy(false);
+    clearFrame();
     setStatus("Disconnected.");
   });
   setBusy(false);
