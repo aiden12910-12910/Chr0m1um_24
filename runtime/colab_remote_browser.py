@@ -145,10 +145,10 @@ class Chr0m1umRemoteBrowser:
     async def _poll_offers(self):
         while not self._stopping:
             try:
-                result = await self._request("GET", "/api/runtime/remote/offer?session_id=poll")
-                # Polling by session id requires a known id. Fetch pending sessions through
-                # the dedicated runtime queue endpoint in newer Worker deployments.
-                await asyncio.sleep(2)
+                result = await self._request("GET", "/api/runtime/remote/next")
+                if not result.get("pending") and result.get("session_id") and result.get("sdp"):
+                    await self._handle_offer(result["session_id"], result["sdp"])
+                await asyncio.sleep(1)
             except Exception as exc:
                 print("[Chr0m1um] signaling poll:", type(exc).__name__)
                 await asyncio.sleep(4)
