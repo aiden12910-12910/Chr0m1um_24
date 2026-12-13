@@ -33,6 +33,8 @@ Run the following setup in a Colab cell:
 ```
 
 In Colab Secrets, enable notebook access for the existing `CHR0M1UM_RUNTIME_TOKEN`. Then download and start the bridge in a notebook cell:
+
+```python
 from urllib.request import urlretrieve
 urlretrieve(
     "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_remote_browser.py",
@@ -47,7 +49,7 @@ Keep the cell/runtime active. The web panel cannot reliably start or stop a Cola
 
 ## Network behavior and limitations
 
-- WebRTC media is peer-to-peer. STUN is configured by the browser panel; some NAT/firewall combinations require a TURN relay, which is not included in this free baseline.
+- WebRTC media is peer-to-peer. STUN is configured on both peers; some NAT/firewall combinations require a TURN relay, which is not included in this free baseline.
 - The current signaling uses the existing KV namespace with short expiry. It is a simple single-session mailbox, not a high-throughput signaling service.
 - Browser navigation is limited to public HTTP(S) destinations. The Colab route handler checks every browser request and blocks local/private/reserved destinations; navigation can fail on sites that rely on private network resources.
 - The control channel supports navigation, back, forward, reload, pointer, click, wheel, key, and text actions only. It does not execute arbitrary code.
