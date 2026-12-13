@@ -230,13 +230,11 @@ export default {
 
 
 // Durable Object relay for the experimental WebSocket transport.
-// The Worker authenticates each side before forwarding the upgrade request here.
+// Uses the WebSocket Hibernation API so idle sockets do not pin an isolate in memory.
 export class Chr0m1umRelay {
  constructor(state, env) {
-  this.state = state;
+  this.ctx = state;
   this.env = env;
-  this.sessionId = null;
-  this.sockets = { panel: null, runtime: null };
  }
  async fetch(request) {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -247,47 +245,67 @@ export class Chr0m1umRelay {
   if (!validSid(sid) || !["panel", "runtime"].includes(role)) {
    return new Response("Invalid relay session", { status: 400 });
   }
-  if (this.sessionId && this.sessionId !== sid) return new Response("Session conflict", { status: 409 });
-  this.sessionId = sid;
   const pair = new WebSocketPair();
-  const client = pair[0];
-  const server = pair[1];
-  server.accept();
-  const previous = this.sockets[role];
-  if (previous && previous.readyState === WebSocket.OPEN) {
-   try { previous.close(4001, "Replaced by a newer connection"); } catch {}
+  const [client, server] = Object.values(pair);
+  // Keep only one active socket per role in this session Durable Object.
+  for (const oldSocket of this.ctx.getWebSockets(role)) {
+   try { oldSocket.close(4001, "Replaced by a newer connection"); } catch {}
   }
-  this.sockets[role] = server;
+  server.serializeAttachment({ sessionId: sid, role });
+  this.ctx.acceptWebSocket(server, [role]);
   const otherRole = role === "panel" ? "runtime" : "panel";
-  const other = () => this.sockets[otherRole];
-  const sendJson = (socket, data) => {
-   if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
-  };
-  server.addEventListener("message", event => {
-   const data = event.data;
-   const size = typeof data === "string" ? new TextEncoder().encode(data).byteLength : (data?.byteLength || 0);
-   if (size > 2 * 1024 * 1024) {
-    try { server.close(1009, "Message too large"); } catch {}
-    return;
-   }
-   const target = other();
-   if (target && target.readyState === WebSocket.OPEN) {
-    try { target.send(data); } catch {}
-   }
+  const peers = this.ctx.getWebSockets(otherRole).filter(socket => {
+   const attachment = socket.deserializeAttachment();
+   return attachment?.sessionId === sid && socket.readyState === WebSocket.OPEN;
   });
-  const cleanup = () => {
-   if (this.sockets[role] === server) this.sockets[role] = null;
-   const peer = other();
-   if (peer && peer.readyState === WebSocket.OPEN) sendJson(peer, { type: "peer_disconnected", role });
+  const sendJson = (socket, data) => {
+   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
   };
-  server.addEventListener("close", cleanup);
-  server.addEventListener("error", cleanup);
-  const paired = !!(other() && other().readyState === WebSocket.OPEN);
-  sendJson(server, { type: "relay_connected", role, paired });
-  if (paired) {
+  sendJson(server, { type: "relay_connected", role, paired: peers.length > 0 });
+  for (const peer of peers) {
    sendJson(server, { type: "peer_connected", role: otherRole });
-   sendJson(other(), { type: "peer_connected", role });
+   sendJson(peer, { type: "peer_connected", role });
   }
   return new Response(null, { status: 101, webSocket: client });
+ }
+ async webSocketMessage(socket, message) {
+  const attachment = socket.deserializeAttachment();
+  if (!attachment || !validSid(attachment.sessionId)) {
+   try { socket.close(1008, "Invalid session attachment"); } catch {}
+   return;
+  }
+  const size = typeof message === "string"
+   ? new TextEncoder().encode(message).byteLength
+   : (message?.byteLength || 0);
+  if (size > 2 * 1024 * 1024) {
+   try { socket.close(1009, "Message too large"); } catch {}
+   return;
+  }
+  const otherRole = attachment.role === "panel" ? "runtime" : "panel";
+  for (const peer of this.ctx.getWebSockets(otherRole)) {
+   const peerAttachment = peer.deserializeAttachment();
+   if (peerAttachment?.sessionId === attachment.sessionId && peer.readyState === WebSocket.OPEN) {
+    try { peer.send(message); } catch {}
+   }
+  }
+ }
+ async webSocketClose(socket, code, reason, wasClean) {
+  const attachment = socket.deserializeAttachment();
+  const otherRole = attachment?.role === "panel" ? "runtime" : "panel";
+  if (attachment?.sessionId && ["panel", "runtime"].includes(attachment.role)) {
+   for (const peer of this.ctx.getWebSockets(otherRole)) {
+    const peerAttachment = peer.deserializeAttachment();
+    if (peerAttachment?.sessionId === attachment.sessionId && peer.readyState === WebSocket.OPEN) {
+     try { peer.send(JSON.stringify({ type: "peer_disconnected", role: attachment.role })); } catch {}
+    }
+   }
+  }
+  try {
+   if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) socket.close(code, reason);
+   else socket.close();
+  } catch {}
+ }
+ async webSocketError(socket, error) {
+  try { socket.close(1011, "WebSocket relay error"); } catch {}
  }
 }
