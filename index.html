@@ -57,6 +57,9 @@
       <button type="button" class="auth-button" id="ws-test-connect">Connect live stream</button>
       <button type="button" class="auth-button" id="ws-test-disconnect" disabled>Stop stream</button>
     </div>
+    <div id="ws-live-screen" role="img" aria-label="Live Chromium JPEG stream" style="position:relative;aspect-ratio:16/9;min-height:240px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:9px;background:#05080e;display:grid;place-items:center">
+      <div id="ws-live-placeholder" style="padding:20px;text-align:center;color:#94a3b8;font-size:12px">Waiting for a live browser frame…</div>
+    </div>
     <div id="ws-test-log" aria-live="polite" style="margin-top:12px;max-height:130px;overflow:auto;color:var(--muted);font-size:11px;line-height:1.8"></div>
   </section>
   <div class="section-head"><h3>Colab runtime connection</h3><span>Read-only telemetry · updates every 30 seconds</span></div>
