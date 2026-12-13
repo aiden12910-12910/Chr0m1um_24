@@ -99,10 +99,9 @@ window.onTurnstileLoaded=async function(){
   const cfg=await fetch(API_BASE+'/api/config',{cache:'no-store'}).then(r=>r.json());
   if(!cfg.ok||!cfg.turnstile?.sitekey) throw new Error('Turnstile configuration missing');
   turnstileWidgetId=turnstile.render('#turnstile-box',{sitekey:cfg.turnstile.sitekey,theme:'dark',callback:async token=>{
-   const state=document.getElementById('turnstile-state'); state.textContent='Verifying with Cloudflare…';
-   try{const result=await fetch(API_BASE+'/api/turnstile/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})}).then(r=>r.json());state.textContent=result.ok?'✓ Verification successful':'Verification failed. Please retry.';if(!result.ok)turnstile.reset(turnstileWidgetId);}
-   catch(e){state.textContent='Verification service unavailable.';turnstile.reset(turnstileWidgetId);}
-  },'expired-callback':()=>{document.getElementById('turnstile-state').textContent='Verification expired. Please complete it again.';},'error-callback':()=>{document.getElementById('turnstile-state').textContent='Verification could not load.';}});
+   window.chr0m1umTurnstileToken=token;
+   document.getElementById('turnstile-state').textContent='✓ Challenge completed · verification is checked when connecting.';
+  },'expired-callback':()=>{window.chr0m1umTurnstileToken='';document.getElementById('turnstile-state').textContent='Verification expired. Please complete it again.';},'error-callback':()=>{document.getElementById('turnstile-state').textContent='Verification could not load.';}});
   document.getElementById('turnstile-state').textContent='Complete the checkbox to verify this browser.';
  }catch(e){document.getElementById('turnstile-state').textContent='Turnstile configuration unavailable.';console.error(e);}
 };
