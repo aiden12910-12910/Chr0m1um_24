@@ -46,16 +46,16 @@
     </div>
     <div class="remote-meta"><span>Connection: <b id="remote-connection-state">Bridge not configured</b></span><span>Input: <b id="remote-input-state">Unavailable</b></span><span>Transport: <b>WebRTC</b></span><button type="button" class="auth-button" id="remote-connect">Connect runtime</button><button type="button" class="auth-button" id="remote-disconnect" disabled>Disconnect viewer</button></div>
   </section>
-  <div class="section-head"><h3>WebSocket transport test</h3><span>Experimental · does not replace WebRTC yet</span></div>
+  <div class="section-head"><h3>Live browser stream</h3><span>JPEG over WebSocket · experimental</span></div>
   <section class="panel" aria-label="WebSocket transport test">
-    <h4>Test panel ↔ Colab communication</h4>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 12px">This test sends small text messages only. Start the separate WebSocket test cell in Colab, then complete verification and connect here. Existing WebRTC and telemetry are unchanged.</p>
+    <h4>Remote Chromium viewport</h4>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 12px">Start the JPEG stream cell in Colab using your existing <code>bridge.page</code>, then complete verification and connect here. This streams the browser viewport only; mouse and keyboard control are not enabled yet.</p>
     <div class="rows">
-      <div class="row"><span>WebSocket status</span><b id="ws-test-state">Not connected</b></div>
+      <div class="row"><span>Stream status</span><b id="ws-test-state">Not connected</b></div>
     </div>
     <div style="display:flex;gap:8px;margin-top:12px">
-      <button type="button" class="auth-button" id="ws-test-connect">Connect WebSocket test</button>
-      <button type="button" class="auth-button" id="ws-test-disconnect" disabled>Disconnect</button>
+      <button type="button" class="auth-button" id="ws-test-connect">Connect live stream</button>
+      <button type="button" class="auth-button" id="ws-test-disconnect" disabled>Stop stream</button>
     </div>
     <div id="ws-test-log" aria-live="polite" style="margin-top:12px;max-height:130px;overflow:auto;color:var(--muted);font-size:11px;line-height:1.8"></div>
   </section>
