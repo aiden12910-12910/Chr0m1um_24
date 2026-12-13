@@ -32,12 +32,7 @@ Run the following setup in a Colab cell:
 !python -m playwright install chromium
 ```
 
-In Colab Secrets, enable notebook access for the existing `CHR0M1UM_RUNTIME_TOKEN`. Then run:
-
-```python
-If importing from a downloaded file, use:
-
-```python
+In Colab Secrets, enable notebook access for the existing `CHR0M1UM_RUNTIME_TOKEN`. Then download and start the bridge in a notebook cell:
 from urllib.request import urlretrieve
 urlretrieve(
     "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_remote_browser.py",
