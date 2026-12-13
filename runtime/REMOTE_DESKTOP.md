@@ -35,10 +35,6 @@ Run the following setup in a Colab cell:
 In Colab Secrets, enable notebook access for the existing `CHR0M1UM_RUNTIME_TOKEN`. Then run:
 
 ```python
-from google.colab import userdata
-from runtime_colab_remote_browser import create_remote_browser
-```
-
 If importing from a downloaded file, use:
 
 ```python
@@ -47,6 +43,7 @@ urlretrieve(
     "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_remote_browser.py",
     "/content/colab_remote_browser.py",
 )
+from google.colab import userdata
 from colab_remote_browser import create_remote_browser
 bridge = await create_remote_browser(userdata.get("CHR0M1UM_RUNTIME_TOKEN"))
 ```
