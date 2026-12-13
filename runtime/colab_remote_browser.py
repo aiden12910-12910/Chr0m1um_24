@@ -104,8 +104,12 @@ class Chr0m1umRemoteBrowser:
             data = json.dumps(data).encode()
         req = urllib.request.Request(self.api_base + path, data=data, headers=headers, method=method)
         def perform():
-            with urllib.request.urlopen(req, timeout=20) as response:
-                return json.loads(response.read().decode())
+            try:
+                with urllib.request.urlopen(req, timeout=20) as response:
+                    return json.loads(response.read().decode())
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+                raise RuntimeError(f"Worker HTTP {exc.code}: {detail}") from exc
         return await asyncio.to_thread(perform)
 
     async def start(self):
