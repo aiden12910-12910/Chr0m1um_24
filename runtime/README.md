@@ -80,7 +80,14 @@ The ingestion token remains a Cloudflare Worker secret. Never put it in frontend
 
 ## Current scope and limitations
 
-- No HTML, Worker, OAuth, Turnstile, or existing telemetry code is changed by this branch.
-- This is the Colab-side foundation only. Dashboard activation/deactivation and live event transport require a later, separately reviewed Worker and frontend change.
+- The remote-browser milestone adds Panel HTML/JavaScript, a Pages ticket function, and a canonical Worker source under `worker/`. Existing OAuth and telemetry reporter logic remain separate.
+- Live browser transport is implemented by the remote-browser bridge documented in `REMOTE_DESKTOP.md`; the Worker source must be deployed separately from the Pages repository.
 - Deactivating this helper stops its event emission; it does not shut down the Google Colab VM.
 - Colab may disconnect or reclaim runtimes and is not a permanently available server.
+
+
+## Remote Chromium browser
+
+The interactive browser bridge is documented in [REMOTE_DESKTOP.md](./REMOTE_DESKTOP.md). It is separate from the read-only telemetry reporter and the notebook task helper.
+
+The bridge requires the existing `CHR0M1UM_RUNTIME_TOKEN` Colab Secret and the Pages/Worker `PANEL_BRIDGE_SECRET` configuration described in that guide. It does not modify or replace `colab_telemetry.py`.
