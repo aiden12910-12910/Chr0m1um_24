@@ -38,8 +38,16 @@
     state("Checking GitHub session…");
     const session = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(r => r.json());
     if (!session.authenticated) throw new Error("Sign in with the authorized GitHub account first.");
+    const turnstileToken = typeof window.chr0m1umGetTurnstileToken === "function"
+      ? window.chr0m1umGetTurnstileToken()
+      : (window.chr0m1umTurnstileToken || "");
+    if (!turnstileToken) {
+      const error = new Error("Complete the Cloudflare verification checkbox before connecting.");
+      error.code = "TURNSTILE_REQUIRED";
+      throw error;
+    }
     const issued = await fetch("/api/remote/ticket", {
-      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: window.chr0m1umTurnstileToken || "" })
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: turnstileToken })
     }).then(async r => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) {
@@ -112,7 +120,7 @@
     connectButton.disabled = true;
     try { await connect(); }
     catch (error) {
-      if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
+      if (error.code !== "TURNSTILE_REQUIRED" && window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
       state("Connection failed: " + error.message);
       await disconnect();
     }
