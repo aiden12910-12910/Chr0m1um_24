@@ -161,6 +161,48 @@ export default {
    return json({ ok: true, pending: true }, 200, origin);
   }
 
+  // Panel opens a short-lived WebSocket session. The pending marker lets Colab discover it.
+  if (url.pathname === "/api/remote/socket" && request.method === "GET") {
+   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ ok: false, error: "websocket_required" }, 426, origin);
+   const role = url.searchParams.get("role");
+   const sid = url.searchParams.get("session_id");
+   if (!validSid(sid) || !["panel", "runtime"].includes(role)) return json({ ok: false, error: "invalid_session" }, 400, origin);
+   if (role === "panel") {
+    const ticketValue = url.searchParams.get("ticket") || "";
+    const ticketRequest = new Request(request.url, { headers: { "Authorization": "Bearer " + ticketValue } });
+    const ticket = await validTicket(ticketRequest, env);
+    if (!ticket || ticket.sid !== sid) return json({ ok: false, error: "invalid_or_expired_ticket" }, 401, origin);
+    await env.RUNTIME_STATUS.put("remote:ws-pending:" + sid, JSON.stringify({ created_at: Date.now() }), { expirationTtl: 300 });
+   } else if (!runtimeAuthorized(request, env)) {
+    return json({ ok: false, error: "unauthorized" }, 401, origin);
+   }
+   if (!env.REMOTE_RELAY) return json({ ok: false, error: "websocket_relay_not_configured" }, 503, origin);
+   const relayUrl = new URL(request.url);
+   relayUrl.searchParams.delete("ticket");
+   const relayRequest = new Request(relayUrl.toString(), request);
+   relayRequest.headers.set("X-Relay-Role", role);
+   relayRequest.headers.set("X-Relay-Session", sid);
+   return env.REMOTE_RELAY.get(env.REMOTE_RELAY.idFromName(sid)).fetch(relayRequest);
+  }
+
+  // Colab discovers pending WebSocket sessions without consuming WebRTC offers.
+  if (url.pathname === "/api/runtime/remote/ws-next" && request.method === "GET") {
+   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+   const listed = await env.RUNTIME_STATUS.list({ prefix: "remote:ws-pending:", limit: 100 });
+   for (const item of listed.keys) {
+    const match = /^remote:ws-pending:([0-9a-f-]{36})$/i.exec(item.name);
+    if (!match) continue;
+    const pending = await env.RUNTIME_STATUS.get(item.name, "json");
+    if (!pending || Date.now() - Number(pending.created_at || 0) > 300000) {
+     await env.RUNTIME_STATUS.delete(item.name);
+     continue;
+    }
+    await env.RUNTIME_STATUS.delete(item.name);
+    return json({ ok: true, pending: false, session_id: match[1] }, 200, origin);
+   }
+   return json({ ok: true, pending: true }, 200, origin);
+  }
+
   // Colab runtime -> Worker: consume the offer.
   if (url.pathname === "/api/runtime/remote/offer" && request.method === "GET") {
    if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
@@ -185,3 +227,67 @@ export default {
   return json({ ok: false, error: "not_found" }, 404, origin);
  }
 };
+
+
+// Durable Object relay for the experimental WebSocket transport.
+// The Worker authenticates each side before forwarding the upgrade request here.
+export class Chr0m1umRelay {
+ constructor(state, env) {
+  this.state = state;
+  this.env = env;
+  this.sessionId = null;
+  this.sockets = { panel: null, runtime: null };
+ }
+ async fetch(request) {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+   return new Response("WebSocket upgrade required", { status: 426 });
+  }
+  const role = request.headers.get("X-Relay-Role");
+  const sid = request.headers.get("X-Relay-Session");
+  if (!validSid(sid) || !["panel", "runtime"].includes(role)) {
+   return new Response("Invalid relay session", { status: 400 });
+  }
+  if (this.sessionId && this.sessionId !== sid) return new Response("Session conflict", { status: 409 });
+  this.sessionId = sid;
+  const pair = new WebSocketPair();
+  const client = pair[0];
+  const server = pair[1];
+  server.accept();
+  const previous = this.sockets[role];
+  if (previous && previous.readyState === WebSocket.OPEN) {
+   try { previous.close(4001, "Replaced by a newer connection"); } catch {}
+  }
+  this.sockets[role] = server;
+  const otherRole = role === "panel" ? "runtime" : "panel";
+  const other = () => this.sockets[otherRole];
+  const sendJson = (socket, data) => {
+   if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
+  };
+  server.addEventListener("message", event => {
+   const data = event.data;
+   const size = typeof data === "string" ? new TextEncoder().encode(data).byteLength : (data?.byteLength || 0);
+   if (size > 2 * 1024 * 1024) {
+    try { server.close(1009, "Message too large"); } catch {}
+    return;
+   }
+   const target = other();
+   if (target && target.readyState === WebSocket.OPEN) {
+    try { target.send(data); } catch {}
+   }
+  });
+  const cleanup = () => {
+   if (this.sockets[role] === server) this.sockets[role] = null;
+   const peer = other();
+   if (peer && peer.readyState === WebSocket.OPEN) sendJson(peer, { type: "peer_disconnected", role });
+  };
+  server.addEventListener("close", cleanup);
+  server.addEventListener("error", cleanup);
+  const paired = !!(other() && other().readyState === WebSocket.OPEN);
+  sendJson(server, { type: "relay_connected", role, paired });
+  if (paired) {
+   sendJson(server, { type: "peer_connected", role: otherRole });
+   sendJson(other(), { type: "peer_connected", role });
+  }
+  return new Response(null, { status: 101, webSocket: client });
+ }
+}
