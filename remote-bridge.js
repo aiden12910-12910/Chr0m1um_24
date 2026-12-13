@@ -10,6 +10,7 @@
   const address = $("remote-address");
   const controls = ["remote-back", "remote-forward", "remote-reload", "remote-address", "remote-go", "remote-fullscreen"];
   let pc = null, channel = null, ticket = null, sessionId = null, pollAbort = false, pointerThrottle = 0;
+  let navigationPending = false;
 
   function state(text) { $("remote-connection-state").textContent = text; }
   function inputState(text) { $("remote-input-state").textContent = text; }
@@ -67,7 +68,10 @@
     channel.onmessage = event => {
       try {
         const result = JSON.parse(event.data);
-        if (result.url) address.value = result.url;
+        if (result.url && navigationPending) {
+          navigationPending = false;
+          if (document.activeElement !== address) address.value = result.url;
+        }
         if (!result.ok && result.error) state("Browser: " + result.error);
       } catch {}
     };
@@ -114,6 +118,7 @@
   function navigate() {
     const value = address.value.trim();
     if (!value) return;
+    navigationPending = true;
     send("navigate", { url: value });
   }
   $("remote-connect").addEventListener("click", async () => {
@@ -173,7 +178,7 @@
     pollAbort = true;
     if (channel) { try { channel.close(); } catch {} }
     if (pc) { try { pc.close(); } catch {} }
-    pc = null; channel = null; ticket = null; sessionId = null;
+    pc = null; channel = null; ticket = null; sessionId = null; navigationPending = false;
     video.srcObject = null; placeholder.hidden = false;
     setControls(false); state("Viewer disconnected"); inputState("Unavailable");
   }
