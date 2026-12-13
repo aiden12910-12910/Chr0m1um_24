@@ -1,19 +1,63 @@
-# Chr0m1um_24 runtime telemetry
+# Chr0m1um Colab Runtime
 
-This agent sends **read-only health telemetry** from a Colab runtime to the dashboard. It does not provide remote browser control, screen streaming, input injection, or command execution.
+This folder contains two separate pieces:
 
-## 1. Store the token in Colab Secrets
+- `colab_telemetry.py`: the existing read-only health reporter. It remains unchanged and continues sending CPU, RAM, GPU, and Chromium status to the existing Worker endpoint.
+- `colab_agent.py`: a notebook-local foundation for wrapping explicitly defined Python tasks and emitting task lifecycle, text output, and input-prompt events.
+
+## 1. Keep the runtime token in Colab Secrets
 
 In Colab, open the Secrets panel (key icon), add:
 
 - Name: `CHR0M1UM_RUNTIME_TOKEN`
-- Value: the runtime ingestion token generated for this deployment
+- Value: the runtime ingestion token already configured for this deployment
 
 Enable notebook access for that secret. Do not paste the token into a notebook cell or commit it to GitHub.
 
-## 2. Start the reporter
+## 2. Download and start the agent
 
-Run this in a Colab cell:
+Run this in a Colab cell. This example downloads the file from the feature branch for review/testing:
+
+```python
+from urllib.request import urlretrieve
+
+agent_url = "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/feature/colab-agent-foundation/runtime/colab_agent.py"
+urlretrieve(agent_url, "/content/colab_agent.py")
+
+from colab_agent import create_agent, show_runtime_resources
+agent = create_agent()
+print(show_runtime_resources())
+```
+
+## 3. Run an explicitly defined task
+
+Define the Python function in the notebook, then pass the function object to the agent. The agent does not evaluate source-code strings and does not accept shell commands.
+
+```python
+def example_task():
+    print("Task started")
+    name = input("Enter a name: ")
+    print("Hello,", name)
+
+agent.run_task("example-task", example_task)
+```
+
+The wrapper emits events for task start/completion/errors, captured text output, and input prompts/responses. In this first stage, `input()` is still answered through Colab's native notebook prompt. The events are local unless an event sink is explicitly supplied; the existing Worker has not been changed and no dashboard transport is connected yet.
+
+The wrapper only captures tasks run through `agent.run_task(...)`. It does not transparently capture every arbitrary notebook cell, rich display output, or widgets. This is intentional: it avoids exposing a general-purpose remote code execution endpoint.
+
+## 4. Keep existing telemetry running
+
+The existing telemetry reporter remains separate. Download it if it is not already in `/content`:
+
+```python
+urlretrieve(
+    "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_telemetry.py",
+    "/content/colab_telemetry.py",
+)
+```
+
+Then run the existing reporter in its own cell:
 
 ```python
 from google.colab import userdata
@@ -24,14 +68,19 @@ os.environ["CHR0M1UM_RUNTIME_TOKEN"] = userdata.get("CHR0M1UM_RUNTIME_TOKEN")
 %run /content/colab_telemetry.py
 ```
 
-If the file is not in `/content`, download `runtime/colab_telemetry.py` from this repository into the Colab session first.
+The reporter sends CPU, memory, GPU, and Chromium process status every 30 seconds. The dashboard treats reports older than 90 seconds as stale. Stop the reporter with the notebook cell stop button.
 
-The reporter sends CPU, memory, GPU, and Chromium process status every 30 seconds. The dashboard treats reports older than 90 seconds as stale. Stop the loop with the notebook's stop button.
-
-## API
+## Existing API
 
 - Status: `GET /api/status`
 - Telemetry ingestion: `POST /api/runtime/report`
 - Authentication: `Authorization: Bearer <runtime-token>`
 
-The ingestion token is stored as a Cloudflare Worker secret. Never put it in frontend code, public notebooks, or GitHub.
+The ingestion token remains a Cloudflare Worker secret. Never put it in frontend code, public notebooks, or GitHub.
+
+## Current scope and limitations
+
+- No HTML, Worker, OAuth, Turnstile, or existing telemetry code is changed by this branch.
+- This is the Colab-side foundation only. Dashboard activation/deactivation and live event transport require a later, separately reviewed Worker and frontend change.
+- Deactivating this helper stops its event emission; it does not shut down the Google Colab VM.
+- Colab may disconnect or reclaim runtimes and is not a permanently available server.
