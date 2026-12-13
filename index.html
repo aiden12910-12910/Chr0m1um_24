@@ -41,18 +41,18 @@ button{font:inherit}.layout{display:block;min-height:100vh}.sidebar{display:none
   <div class="section-head"><h3>Remote browser</h3><span>Interactive Chromium workspace</span></div>
   <section class="remote-workspace" aria-label="Remote Chromium browser">
     <div class="remote-toolbar">
-      <button type="button" disabled title="Available after the secure runtime bridge is connected">← Back</button>
-      <button type="button" disabled title="Available after the secure runtime bridge is connected">→ Forward</button>
-      <button type="button" disabled title="Available after the secure runtime bridge is connected">↻ Reload</button>
-      <input aria-label="Browser address" type="text" placeholder="https://example.com" disabled title="Address entry becomes available after connection">
-      <button type="button" disabled title="Available after the secure runtime bridge is connected">Go</button>
-      <button type="button" disabled title="Available after the secure runtime bridge is connected">Fullscreen</button>
+      <button type="button" id="remote-back" disabled>← Back</button>
+      <button type="button" id="remote-forward" disabled>→ Forward</button>
+      <button type="button" id="remote-reload" disabled>↻ Reload</button>
+      <input aria-label="Browser address" id="remote-address" type="text" placeholder="https://example.com" autocomplete="url" spellcheck="false" disabled>
+      <button type="button" id="remote-go" disabled>Go</button>
+      <button type="button" id="remote-fullscreen" disabled>Fullscreen</button>
     </div>
     <div class="remote-screen" id="remote-screen">
       <video id="remote-video" autoplay playsinline tabindex="0" aria-label="Remote Chromium screen"></video>
       <div class="remote-placeholder" id="remote-placeholder"><strong>Remote browser is not connected</strong><p>The viewer is ready. Connect the Colab runtime bridge to start live video and enable mouse and keyboard input. No screen or input data is being simulated.</p></div>
     </div>
-    <div class="remote-meta"><span>Connection: <b id="remote-connection-state">Bridge not configured</b></span><span>Input: <b id="remote-input-state">Unavailable</b></span><span>Transport: <b>WebRTC (planned)</b></span></div>
+    <div class="remote-meta"><span>Connection: <b id="remote-connection-state">Bridge not configured</b></span><span>Input: <b id="remote-input-state">Unavailable</b></span><span>Transport: <b>WebRTC</b></span><button type="button" class="auth-button" id="remote-connect">Connect runtime</button><button type="button" class="auth-button" id="remote-disconnect" disabled>Disconnect viewer</button></div>
   </section>
   <div class="section-head"><h3>Colab runtime connection</h3><span>Read-only telemetry · updates every 30 seconds</span></div>
   <section class="panel">
@@ -132,6 +132,6 @@ async function refreshApiStatus(){
 refreshApiStatus();
 setInterval(refreshApiStatus,30000);
 </script>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
+<script src="/remote-bridge.js" defer></script>\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
 </body>
 </html>
