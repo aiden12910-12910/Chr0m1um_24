@@ -148,7 +148,13 @@ async def run_websocket_stream(
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                print("[Chr0m1um] Session polling error:", type(exc).__name__)
-                await asyncio.sleep(5)
+                # _get_pending reports Worker HTTP status without exposing credentials.
+                detail = str(exc)[:240]
+                print("[Chr0m1um] Session polling error:", type(exc).__name__, detail)
+                if "Worker HTTP 401" in detail:
+                    print("[Chr0m1um] Runtime authentication failed. Recheck the Colab Secret and Worker RUNTIME_INGEST_TOKEN match.")
+                    await asyncio.sleep(15)
+                else:
+                    await asyncio.sleep(5)
     finally:
         _listener_running = False
