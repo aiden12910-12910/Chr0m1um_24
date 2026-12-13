@@ -103,7 +103,13 @@ export default {
    const ip = request.headers.get("CF-Connecting-IP"); if (ip) form.append("remoteip", ip);
    const check = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
    const result = await check.json();
-   return json({ ok: !!result.success, challenge_ts: result.challenge_ts || null, hostname: result.hostname || null }, result.success ? 200 : 403, origin);
+   return json({
+     ok: !!result.success,
+     challenge_ts: result.challenge_ts || null,
+     hostname: result.hostname || null,
+     // Cloudflare's documented error codes are safe to expose; never return the submitted token or secret.
+     error_codes: result.success ? [] : (Array.isArray(result["error-codes"]) ? result["error-codes"] : ["siteverify_failed"])
+    }, result.success ? 200 : 403, origin);
   }
 
   if (url.pathname === "/api/runtime/report" && request.method === "POST") {
