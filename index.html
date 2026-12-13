@@ -97,6 +97,13 @@ window.onTurnstileLoaded=async function(){
   document.getElementById('turnstile-state').textContent='Complete the checkbox to verify this browser.';
  }catch(e){document.getElementById('turnstile-state').textContent='Turnstile configuration unavailable.';console.error(e);}
 };
+window.chr0m1umResetTurnstile=function(){
+ window.chr0m1umTurnstileToken='';
+ if(typeof turnstile!=='undefined' && turnstileWidgetId!==null){
+  try{turnstile.reset(turnstileWidgetId);}catch(e){console.warn('Turnstile reset failed',e);}
+ }
+ document.getElementById('turnstile-state').textContent='Complete the security check again before reconnecting.';
+};
 async function refreshApiStatus(){
  const indicator=document.getElementById('api-indicator');
  const backend=document.getElementById('backend-state');
