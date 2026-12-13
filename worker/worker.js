@@ -145,6 +145,22 @@ export default {
    return json({ ok: true, pending: false, sdp: answer.sdp, type: "answer" }, 200, origin);
   }
 
+  // Colab runtime -> Worker: discover and consume the next pending offer.
+  // KV list is scoped to the remote signaling prefix; only valid offer keys are read.
+  if (url.pathname === "/api/runtime/remote/next" && request.method === "GET") {
+   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+   const listed = await env.RUNTIME_STATUS.list({ prefix: "remote:", limit: 100 });
+   for (const item of listed.keys) {
+    const match = /^remote:([0-9a-f-]{36}):offer$/i.exec(item.name);
+    if (!match) continue;
+    const offer = await env.RUNTIME_STATUS.get(item.name, "json");
+    if (!offer || typeof offer.sdp !== "string" || !offer.sdp.includes("v=0")) continue;
+    await env.RUNTIME_STATUS.delete(item.name);
+    return json({ ok: true, pending: false, session_id: match[1], sdp: offer.sdp, type: "offer" }, 200, origin);
+   }
+   return json({ ok: true, pending: true }, 200, origin);
+  }
+
   // Colab runtime -> Worker: consume the offer.
   if (url.pathname === "/api/runtime/remote/offer" && request.method === "GET") {
    if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
