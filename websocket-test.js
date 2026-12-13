@@ -6,9 +6,8 @@
   const disconnectButton = $("ws-test-disconnect");
   const status = $("ws-test-state");
   const log = $("ws-test-log");
-  const screen = $("remote-screen");
-  const placeholder = $("remote-placeholder");
-  const video = $("remote-video");
+  const screen = $("ws-live-screen");
+  const placeholder = $("ws-live-placeholder");
   let socket = null;
   let frameImage = null;
   let lastObjectUrl = null;
@@ -32,7 +31,7 @@
       frameImage.alt = "Live remote Chromium viewport";
       Object.assign(frameImage.style, {
         position: "absolute", inset: "0", width: "100%", height: "100%",
-        objectFit: "contain", background: "#05080e", zIndex: "3"
+        objectFit: "contain", background: "#05080e", zIndex: "1"
       });
       screen.appendChild(frameImage);
     }
@@ -40,7 +39,6 @@
     lastObjectUrl = URL.createObjectURL(blob);
     frameImage.src = lastObjectUrl;
     if (placeholder) placeholder.style.display = "none";
-    if (video) video.style.display = "none";
     frameCount++;
     if (!firstFrameLogged) {
       firstFrameLogged = true;
@@ -55,8 +53,7 @@
     lastObjectUrl = null;
     if (frameImage) frameImage.remove();
     frameImage = null;
-    if (placeholder) placeholder.style.display = "";
-    if (video) video.style.display = "";
+    if (placeholder) placeholder.style.display = "block";
     frameCount = 0;
     firstFrameLogged = false;
   }
@@ -124,9 +121,9 @@
     socket.addEventListener("close", event => {
       setBusy(false);
       socket = null;
-      setStatus("WebSocket closed (" + event.code + ").");
+      setStatus("Stopped · Colab listener remains ready for the next connection.");
       clearFrame();
-      addLog("WebSocket closed.");
+      addLog("Panel stream stopped. You do not need to rerun the Colab listener.");
     });
     socket.addEventListener("error", () => {
       setStatus("WebSocket connection error · check Worker relay.");
@@ -144,11 +141,16 @@
     }
   });
   disconnectButton.addEventListener("click", () => {
-    if (socket) socket.close(1000, "Panel disconnected");
+    const active = socket;
     socket = null;
     setBusy(false);
     clearFrame();
-    setStatus("Disconnected.");
+    setStatus("Stopping stream…");
+    if (active && active.readyState < WebSocket.CLOSING) {
+      active.close(1000, "User stopped stream");
+    } else {
+      setStatus("Stopped · Colab listener remains ready.");
+    }
   });
   setBusy(false);
 })();
