@@ -108,34 +108,47 @@ async def _stream_session(token: str, session_id: str, page, fps: float, quality
                 pass
 
 
+_listener_running = False
+
 async def run_websocket_stream(
     page,
     token: str | None = None,
     fps: float = 5,
     quality: int = 45,
 ):
-    """Wait for a panel session and stream JPEG screenshots from an existing page."""
+    """Wait for panel sessions and stream JPEG screenshots from an existing page."""
+    global _listener_running
     if page is None or not callable(getattr(page, "screenshot", None)):
         raise ValueError("Pass the existing Playwright page, normally bridge.page.")
+    if _listener_running:
+        raise RuntimeError(
+            "The Chr0m1um stream listener is already running in this Colab runtime. "
+            "Do not start a second copy; use the panel's Stop stream button, then reconnect."
+        )
     token = token or _token()
-    print("[Chr0m1um] JPEG stream runtime started; waiting for the panel.")
-    while True:
-        try:
-            pending = await asyncio.to_thread(_get_pending, token)
-            if pending.get("pending") or not pending.get("session_id"):
-                await asyncio.sleep(2)
-                continue
-            session_id = pending["session_id"]
-            print("[Chr0m1um] Panel session found; starting JPEG stream.")
+    _listener_running = True
+    print("[Chr0m1um] JPEG stream listener started; waiting for the panel.")
+    try:
+        while True:
             try:
-                await _stream_session(token, session_id, page, fps, quality)
+                pending = await asyncio.to_thread(_get_pending, token)
+                if pending.get("pending") or not pending.get("session_id"):
+                    await asyncio.sleep(2)
+                    continue
+                session_id = pending["session_id"]
+                print("[Chr0m1um] Panel session found; starting JPEG stream.")
+                try:
+                    await _stream_session(token, session_id, page, fps, quality)
+                    print("[Chr0m1um] Panel stopped this stream; listener is ready for reconnect.")
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    print("[Chr0m1um] Stream session ended:", type(exc).__name__, str(exc)[:160])
+                    await asyncio.sleep(2)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                print("[Chr0m1um] Stream session ended:", type(exc).__name__, str(exc)[:160])
-                await asyncio.sleep(2)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            print("[Chr0m1um] Session polling error:", type(exc).__name__)
-            await asyncio.sleep(5)
+                print("[Chr0m1um] Session polling error:", type(exc).__name__)
+                await asyncio.sleep(5)
+    finally:
+        _listener_running = False
