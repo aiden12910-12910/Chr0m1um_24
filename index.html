@@ -104,6 +104,15 @@ window.chr0m1umResetTurnstile=function(){
  }
  document.getElementById('turnstile-state').textContent='Complete the security check again before reconnecting.';
 };
+window.chr0m1umGetTurnstileToken=function(){
+ try{
+  if(typeof turnstile!=='undefined' && turnstileWidgetId!==null){
+   const current=turnstile.getResponse(turnstileWidgetId);
+   if(current) window.chr0m1umTurnstileToken=current;
+  }
+ }catch(e){console.warn('Could not read Turnstile response',e);}
+ return typeof window.chr0m1umTurnstileToken==='string' ? window.chr0m1umTurnstileToken : '';
+};
 async function refreshApiStatus(){
  const indicator=document.getElementById('api-indicator');
  const backend=document.getElementById('backend-state');
