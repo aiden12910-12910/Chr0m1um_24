@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 import mss
 import numpy as np
-from aiortc import RTCPeerConnection, RTCSessionDescription, VideoStreamTrack
+from aiortc import RTCPeerConnection, RTCConfiguration, RTCIceServer, RTCSessionDescription, VideoStreamTrack
 from av import VideoFrame
 from playwright.async_api import async_playwright
 
@@ -154,7 +154,10 @@ class Chr0m1umRemoteBrowser:
                 await asyncio.sleep(4)
 
     async def _handle_offer(self, session_id: str, sdp: str):
-        pc = RTCPeerConnection()
+        if self.pc:
+            await self.pc.close()
+        config = RTCConfiguration(iceServers=[RTCIceServer(urls=["stun:stun.l.google.com:19302"])])
+        pc = RTCPeerConnection(configuration=config)
         self.pc = pc
         pc.addTrack(DisplayTrack(self.display))
 
