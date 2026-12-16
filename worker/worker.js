@@ -270,7 +270,7 @@ export class Chr0m1umRelay {
  }
  async sendAvailable(socket) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  const entries = await this.ctx.storage.list({ prefix: "pending:", limit: 1 });
+  const entries = await this.ctx.storage.list({ prefix: "pending:", limit: 100 });
   for (const [key, value] of entries) {
    const sid = key.slice("pending:".length);
    if (!validSid(sid)) { await this.ctx.storage.delete(key); continue; }
