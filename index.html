@@ -130,7 +130,7 @@ async function refreshApiStatus(){
    summary.textContent='API connected · VM controls available';
    const cards=[...document.querySelectorAll('.grid .card')];
    const values=[['Backend API','Online'],['Authentication',data.authentication==='configured'?'Configured':'OAuth pending'],['Cloudflare',data.turnstile==='configured'?'Turnstile ready':'Not configured']];
-   cards.forEach((card,i)=>{const b=card.querySelector('.status b');if(b)b.textContent=values[i][1];});
+   cards.slice(0,values.length).forEach((card,i)=>{const b=card.querySelector('.status b');if(b)b.textContent=values[i][1];});
    const runtimeRow=document.querySelector('.row span');
  }catch(error){
    indicator.textContent='●  API unavailable · v0.2.0';
