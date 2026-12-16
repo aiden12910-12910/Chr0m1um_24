@@ -2,8 +2,6 @@ const encoder = new TextEncoder();
 const COOKIE_NAME = "__Host-chromium24_session";
 const STATE_COOKIE = "__Host-chromium24_oauth_state";
 const MAX_AGE = 7 * 24 * 60 * 60;
-const ALLOWED_GITHUB_ID = 318792764;
-const ALLOWED_GITHUB_LOGIN = "aiden12910-12910";
 
 function b64url(bytes) {
   let binary = "";
@@ -59,11 +57,9 @@ export function clearCookie(name) {
 }
 export async function currentSession(request, env) {
   const data=await readSignedCookie(request,env,COOKIE_NAME);
-  if (!data || data.id !== ALLOWED_GITHUB_ID || data.login !== ALLOWED_GITHUB_LOGIN) return null;
+  if (!data || !Number.isInteger(data.id) || typeof data.login !== "string" || !data.login) return null;
   return {id:data.id,login:data.login,name:data.name || data.login,avatar_url:data.avatar_url || null,expires_at:new Date(data.exp).toISOString()};
 }
 export const SESSION_COOKIE=COOKIE_NAME;
 export const STATE_COOKIE_NAME=STATE_COOKIE;
 export const SESSION_MAX_AGE=MAX_AGE;
-export const ALLOWED_LOGIN=ALLOWED_GITHUB_LOGIN;
-export const ALLOWED_ID=ALLOWED_GITHUB_ID;
