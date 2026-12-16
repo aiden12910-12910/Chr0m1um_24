@@ -182,7 +182,7 @@
     " ":"space","Escape":"escape","Enter":"enter","Tab":"tab","Backspace":"backspace",
     "Delete":"delete","ArrowUp":"up","ArrowDown":"down","ArrowLeft":"left","ArrowRight":"right",
     "PageUp":"pageup","PageDown":"pagedown","Home":"home","End":"end",
-    "Control":"ctrl","Meta":"win","Shift":"shift","Alt":"alt"
+    "Control":"ctrl","Meta":"winleft","Shift":"shift","Alt":"alt"
   };
   const codeNames = {
     Minus:"-",Equal:"=",BracketLeft:"[",BracketRight:"]",Backslash:"\\",
@@ -211,7 +211,7 @@
     send({type:"keyup",key});
   });
   viewport.addEventListener("blur", () => {
-    for (const key of ["shift","ctrl","alt","win"]) send({type:"keyup",key});
+    for (const key of ["shift","ctrl","alt","winleft"]) send({type:"keyup",key});
   });
   connectButton.disabled = false;
   disconnectButton.disabled = true;
