@@ -83,19 +83,15 @@
     return {x, y};
   }
   async function issueTicket() {
-    const turnstileToken = typeof window.chr0m1umGetTurnstileToken === "function"
-      ? window.chr0m1umGetTurnstileToken() : "";
-    if (!turnstileToken) throw new Error("Complete Cloudflare verification first.");
     const session = await fetch("/api/session", {credentials:"same-origin",cache:"no-store"}).then(r=>r.json());
     if (!session.authenticated) throw new Error("Sign in with the authorized GitHub account first.");
     const response = await fetch("/api/remote/ticket", {
       method:"POST", credentials:"same-origin",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({turnstile_token:turnstileToken})
+      body:"{}"
     });
     const data = await response.json().catch(()=>({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "Could not authorize remote desktop.");
-    if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
     ticketExpiresAt = Date.parse(data.expires_at) || Date.now() + 5 * 60 * 1000;
     sessionId = data.session_id;
     return data;
