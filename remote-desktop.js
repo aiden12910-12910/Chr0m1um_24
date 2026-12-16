@@ -19,6 +19,10 @@
 
   function setStatus(value) { status.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
+  function setRuntimeBridge(value) {
+    const bridge = $("runtime-bridge-state");
+    if (bridge) bridge.textContent = value;
+  }
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
   }
@@ -76,6 +80,7 @@
   async function connect() {
     connectButton.disabled = true;
     setStatus("Authorizing…");
+    setRuntimeBridge("Connecting");
     const issued = await issueTicket();
     ticket = issued.ticket;
     const url = new URL("/api/remote/socket", API);
@@ -88,21 +93,25 @@
     socket.addEventListener("open", () => {
       disconnectButton.disabled = false;
       setStatus("Connected · waiting for VM agent");
+      setRuntimeBridge("Waiting for VM agent");
       send({type:"panel_hello"});
     });
     socket.addEventListener("message", event => {
       if (typeof event.data !== "string") {
         showFrame(event.data);
         setStatus("Live · VM desktop connected");
+        setRuntimeBridge("Connected");
         return;
       }
       try {
         const data = JSON.parse(event.data);
         if (data.type === "peer_connected") {
           setStatus("VM agent connected · waiting for display");
+          setRuntimeBridge("Connected · waiting for display");
           send({type:"panel_hello"});
         } else if (data.type === "peer_disconnected") {
           setStatus("VM agent disconnected");
+          setRuntimeBridge("Disconnected");
         } else if (data.type === "agent_hello") {
           setDisplay((data.width || "?") + " × " + (data.height || "?"));
         } else if (data.type === "input_error") {
@@ -116,6 +125,7 @@
       connectButton.disabled = false;
       disconnectButton.disabled = true;
       setStatus("Disconnected");
+      setRuntimeBridge("Disconnected");
       setDisplay("Waiting for VM agent");
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = "";
@@ -123,7 +133,10 @@
       image = null;
       if (placeholder) placeholder.hidden = false;
     });
-    socket.addEventListener("error", () => setStatus("Connection error · check Worker and VM agent"));
+    socket.addEventListener("error", () => {
+      setStatus("Connection error · check Worker and VM agent");
+      setRuntimeBridge("Connection error");
+    });
   }
   function disconnect() {
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000,"Panel disconnected");
@@ -137,6 +150,7 @@
     try { await connect(); }
     catch (error) {
       setStatus("Connection failed: " + error.message);
+      setRuntimeBridge("Unavailable");
       connectButton.disabled = false;
       if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
     }
