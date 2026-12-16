@@ -58,11 +58,11 @@
       style="position:relative;aspect-ratio:16/9;min-height:260px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#05080e;display:grid;place-items:center;outline:none">
       <div id="desktop-placeholder" style="padding:24px;text-align:center;color:#94a3b8;font-size:12px">
         <strong style="display:block;color:#dbe6f7;margin-bottom:7px">Remote display is not connected</strong>
-        The VM-side remote agent and secure display transport will be added next.
+        Connect to the active Debian desktop through the authenticated VM agent.
       </div>
     </div>
     <p style="color:var(--muted);font-size:11px;margin:12px 0 0">
-      Mouse control will use proportional coordinates: the panel maps the pointer to X/Y ratios (0–1) of the displayed image and sends an absolute-position command, so the remote pointer can jump directly to that location without relative-delta drift.
+      Connection status becomes Connected only after the Worker relay confirms that both the panel and VM agent are paired. If the VM agent drops, the panel waits for it to reconnect.
     </p>
   </section>
 
