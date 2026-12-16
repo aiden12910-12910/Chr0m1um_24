@@ -220,18 +220,25 @@ async def run_session(session_id: str, token: str) -> None:
 async def main() -> None:
     token = load_token()
     print("[Chr0m1um] VM desktop agent starting. No shell-control endpoint is enabled.")
+    retry_delay = 2.0
     while True:
         try:
             session_id = await asyncio.to_thread(discover_session, token)
             if session_id:
                 await run_session(session_id, token)
+                retry_delay = 2.0
             else:
                 await asyncio.sleep(POLL_SECONDS)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            print(f"[Chr0m1um] Agent reconnecting after error: {type(exc).__name__}: {exc}", file=sys.stderr)
-            await asyncio.sleep(5)
+            print(
+                f"[Chr0m1um] Agent reconnecting after error: {type(exc).__name__}: {exc}; "
+                f"retrying in {retry_delay:.0f}s",
+                file=sys.stderr
+            )
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(30.0, retry_delay * 2.0)
 
 
 if __name__ == "__main__":
