@@ -227,6 +227,27 @@
       setRuntimeBridge("Connection error");
     });
   }
+  async function requireRunningVm() {
+    const response = await fetch(API + "/vm/status", {
+      method: "GET",
+      cache: "no-store",
+      headers: { "Authorization": "Bearer " + ticket }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.ok === false) {
+      throw new Error("Cannot verify VM state: " + (data.error || ("HTTP " + response.status)));
+    }
+    const machine = data.machine || data.result || data;
+    const rawState = String(machine.status || machine.state || "").trim().toLowerCase();
+    if (["running", "started", "active"].includes(rawState)) return;
+    if (["starting", "booting", "provisioning"].includes(rawState)) {
+      throw new Error("VM is starting. Wait until it is running, then connect again.");
+    }
+    if (["stopped", "stopping", "terminated", "off", "offline", "deallocated"].includes(rawState)) {
+      throw new Error("VM not started. Start the VM before connecting.");
+    }
+    throw new Error("Cannot verify that the VM is running (state: " + (rawState || "unknown") + ").");
+  }
   async function connect() {
     if (!manuallyDisconnected || socket) return;
     manuallyDisconnected = false;
@@ -237,6 +258,7 @@
     try {
       const issued = await issueTicket();
       ticket = issued.ticket;
+      await requireRunningVm();
       if (!manuallyDisconnected) openSocket();
     } catch (error) {
       manuallyDisconnected = true;
