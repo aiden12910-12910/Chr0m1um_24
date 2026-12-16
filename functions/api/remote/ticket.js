@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
   if (!body || typeof body.turnstile_token !== "string" || body.turnstile_token.length > 4096) {
     return Response.json({ ok: false, error: "turnstile_required" }, { status: 400 });
   }
-  const verification = await fetch("https://chr0m1um-24-api.aidenliu2026.workers.dev/api/turnstile/verify", {
+  const verification = await fetch("https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev/api/turnstile/verify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token: body.turnstile_token })

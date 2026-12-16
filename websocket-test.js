@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const API = "https://chr0m1um-24-api.aidenliu2026.workers.dev";
+  const API = "https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev";
   const $ = id => document.getElementById(id);
   const connectButton = $("ws-test-connect");
   const disconnectButton = $("ws-test-disconnect");
