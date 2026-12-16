@@ -74,16 +74,16 @@ export default {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
   if (url.pathname === "/api/health" && request.method === "GET")
-    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.3.0", timestamp: new Date().toISOString() }, 200, origin);
+    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.5.0", timestamp: new Date().toISOString() }, 200, origin);
 
   if (url.pathname === "/api/config" && request.method === "GET")
-    return json({ ok: true, turnstile: { sitekey: SITEKEY, enabled: true }, authentication: { github_oauth: true }, remote_desktop: { enabled: !!env.PANEL_BRIDGE_SECRET && !!env.VM_AGENT_TOKEN } }, 200, origin);
+    return json({ ok: true, turnstile: { sitekey: SITEKEY, enabled: true }, authentication: { github_oauth: true }, remote_desktop: { enabled: !!env.PANEL_BRIDGE_SECRET && !!env.VM_AGENT_TOKEN && !!env.REMOTE_RELAY && !!env.RUNTIME_STATUS } }, 200, origin);
 
   if (url.pathname === "/api/status" && request.method === "GET") {
    return json({
-    ok: true, api: "online", version: "0.4.0",
+    ok: true, api: "online", version: "0.5.0",
     authentication: "configured", turnstile: "configured",
-    remote_desktop: env.VM_AGENT_TOKEN ? "configured" : "agent_token_required",
+    remote_desktop: env.PANEL_BRIDGE_SECRET && env.VM_AGENT_TOKEN && env.REMOTE_RELAY && env.RUNTIME_STATUS ? "configured" : "not_fully_configured",
     timestamp: new Date().toISOString()
    }, 200, origin);
   }
@@ -105,7 +105,7 @@ export default {
     }, result.success ? 200 : 403, origin);
   }
 
-  // Panel opens a short-lived WebSocket session. The pending marker lets Colab discover it.
+  // Panel opens a short-lived WebSocket session. The pending marker lets the VM agent discover it.
   if (url.pathname === "/api/remote/socket" && request.method === "GET") {
    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ ok: false, error: "websocket_required" }, 426, origin);
    const role = url.searchParams.get("role");
@@ -141,7 +141,8 @@ export default {
      await env.RUNTIME_STATUS.delete(item.name);
      continue;
     }
-    await env.RUNTIME_STATUS.delete(item.name);
+    // Keep the marker until the Durable Object accepts the runtime WebSocket.
+    // If the agent's first connection fails, the next poll can retry the same session.
     return json({ ok: true, pending: false, session_id: match[1] }, 200, origin);
    }
    return json({ ok: true, pending: true }, 200, origin);
@@ -214,6 +215,10 @@ export class Chr0m1umRelay {
   }
   server.serializeAttachment({ sessionId: sid, role });
   this.ctx.acceptWebSocket(server, [role]);
+  if (role === "runtime" && this.env.RUNTIME_STATUS) {
+   // Acknowledge the queued session only after the runtime socket has been accepted.
+   try { await this.env.RUNTIME_STATUS.delete("remote:ws-pending:" + sid); } catch {}
+  }
   const otherRole = role === "panel" ? "runtime" : "panel";
   const peers = this.ctx.getWebSockets(otherRole).filter(socket => {
    const attachment = socket.deserializeAttachment();
@@ -252,14 +257,44 @@ export class Chr0m1umRelay {
  }
  async webSocketClose(socket, code, reason, wasClean) {
   const attachment = socket.deserializeAttachment();
-  const otherRole = attachment?.role === "panel" ? "runtime" : "panel";
-  if (attachment?.sessionId && ["panel", "runtime"].includes(attachment.role)) {
-   for (const peer of this.ctx.getWebSockets(otherRole)) {
-    const peerAttachment = peer.deserializeAttachment();
-    if (peerAttachment?.sessionId === attachment.sessionId && peer.readyState === WebSocket.OPEN) {
-     try { peer.send(JSON.stringify({ type: "peer_disconnected", role: attachment.role })); } catch {}
-    }
-   }
+  if (!attachment?.sessionId || !["panel", "runtime"].includes(attachment.role)) {
+   try { socket.close(); } catch {}
+   return;
+  }
+
+  // A replaced socket may close after its replacement has already paired.
+  // Ignore that stale close event instead of tearing down the new session.
+  const currentRoleSockets = this.ctx.getWebSockets(attachment.role).filter(candidate => {
+   const current = candidate.deserializeAttachment();
+   return current?.sessionId === attachment.sessionId && candidate.readyState === WebSocket.OPEN;
+  });
+  if (currentRoleSockets.length > 0) {
+   try { socket.close(); } catch {}
+   return;
+  }
+
+  const otherRole = attachment.role === "panel" ? "runtime" : "panel";
+  const peers = this.ctx.getWebSockets(otherRole).filter(peer => {
+   const peerAttachment = peer.deserializeAttachment();
+   return peerAttachment?.sessionId === attachment.sessionId && peer.readyState === WebSocket.OPEN;
+  });
+
+  if (attachment.role === "runtime" && peers.length > 0 && this.env.RUNTIME_STATUS) {
+   // Keep an active panel alive while the agent returns to session discovery.
+   try {
+    await this.env.RUNTIME_STATUS.put(
+     "remote:ws-pending:" + attachment.sessionId,
+     JSON.stringify({ created_at: Date.now() }),
+     { expirationTtl: 300 }
+    );
+   } catch {}
+  } else if (attachment.role === "panel" && this.env.RUNTIME_STATUS) {
+   // A manually closed panel must not leave a queued session for the agent.
+   try { await this.env.RUNTIME_STATUS.delete("remote:ws-pending:" + attachment.sessionId); } catch {}
+  }
+
+  for (const peer of peers) {
+   try { peer.send(JSON.stringify({ type: "peer_disconnected", role: attachment.role })); } catch {}
   }
   try {
    if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) socket.close(code, reason);
