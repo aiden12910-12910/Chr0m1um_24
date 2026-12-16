@@ -30,6 +30,22 @@
     <div class="panel"><h4>Recent events</h4><div class="empty"><strong>No events yet</strong>Runtime events will appear here after a data source is connected.</div></div>
     <div class="panel"><h4>Configuration</h4><div class="rows"><div class="row"><span>Frontend</span><b>Initialized</b></div><div class="row"><span>Backend API</span><b id="backend-state">Checking…</b></div><div class="row"><span>GitHub OAuth</span><b>Pending</b></div><div class="row"><span>Turnstile</span><b>Pending</b></div><div class="row"><span>Runtime bridge</span><b>Not connected</b></div></div></div>
   </section>
+  <div class="section-head"><h3>VM control</h3><span>InstaBox · solar-harbor-8613</span></div>
+  <section class="panel" id="vm-control-panel">
+    <div class="rows">
+      <div class="row"><span>Machine</span><b>solar-harbor-8613</b></div>
+      <div class="row"><span>VM state</span><b id="vm-state">Waiting for verification</b></div>
+      <div class="row"><span>Machine ID</span><b>m_agrhxezbh7lu4ehwgjr5ubadcm</b></div>
+      <div class="row"><span>Last checked</span><b id="vm-checked">—</b></div>
+      <div class="row"><span>Last operation</span><b id="vm-operation">None</b></div>
+    </div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px">
+      <button type="button" class="auth-button" id="vm-refresh">Refresh status</button>
+      <button type="button" class="auth-button" id="vm-start">Start VM</button>
+      <button type="button" class="auth-button" id="vm-stop">Stop VM</button>
+    </div>
+    <p id="vm-message" aria-live="polite" style="color:var(--muted);font-size:11px;margin:12px 0 0">Complete Cloudflare verification and sign in to manage the VM. Start/stop actions require confirmation.</p>
+  </section>
   <div class="section-head"><h3>Remote browser</h3><span>Interactive Chromium workspace</span></div>
   <section class="remote-workspace" aria-label="Remote Chromium browser">
     <div class="remote-toolbar">
@@ -155,6 +171,7 @@ async function refreshApiStatus(){
 refreshApiStatus();
 setInterval(refreshApiStatus,30000);
 </script>
+<script src="/vm-control.js" defer></script>
 <script src="/remote-bridge.js" defer></script>
 <script src="/websocket-test.js" defer></script>\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
 </body>
