@@ -148,29 +148,71 @@
     const point = getNormalizedPoint(event);
     if (point) send({type:"pointer", ...point});
   });
-  viewport.addEventListener("click", event => {
+  const mouseButtons = {0:"left",1:"middle",2:"right"};
+  viewport.addEventListener("pointerdown", event => {
+    viewport.focus();
+    if (event.pointerType === "mouse" && event.button < 0) return;
+    const point = getNormalizedPoint(event);
+    if (!point) return;
+    if (event.pointerType === "mouse" && event.button in mouseButtons) {
+      try { viewport.setPointerCapture(event.pointerId); } catch {}
+      send({type:"pointer", ...point});
+      send({type:"pointer_button", action:"down", button:mouseButtons[event.button]});
+    } else {
+      send({type:"pointer", ...point});
+      send({type:"pointer_button", action:"down", button:"left"});
+    }
+  });
+  viewport.addEventListener("pointerup", event => {
     const point = getNormalizedPoint(event);
     if (point) send({type:"pointer", ...point});
-    send({type:"click",button:event.button===2?"right":event.button===1?"middle":"left"});
-    viewport.focus();
+    const button = event.pointerType === "mouse" ? mouseButtons[event.button] : "left";
+    if (button) send({type:"pointer_button", action:"up", button});
+    try { viewport.releasePointerCapture(event.pointerId); } catch {}
+  });
+  viewport.addEventListener("pointercancel", () => {
+    for (const button of ["left","middle","right"]) send({type:"pointer_button",action:"up",button});
   });
   viewport.addEventListener("contextmenu", event => event.preventDefault());
   viewport.addEventListener("wheel", event => {
     event.preventDefault();
     send({type:"scroll",dx:event.deltaX,dy:event.deltaY});
   }, {passive:false});
+  const keyNames = {
+    " ":"space","Escape":"escape","Enter":"enter","Tab":"tab","Backspace":"backspace",
+    "Delete":"delete","ArrowUp":"up","ArrowDown":"down","ArrowLeft":"left","ArrowRight":"right",
+    "PageUp":"pageup","PageDown":"pagedown","Home":"home","End":"end",
+    "Control":"ctrl","Meta":"win","Shift":"shift","Alt":"alt"
+  };
+  const codeNames = {
+    Minus:"-",Equal:"=",BracketLeft:"[",BracketRight:"]",Backslash:"\\",
+    Semicolon:";",Quote:"'",Backquote:"`",Comma:",",Period:".",Slash:"/"
+  };
+  function remoteKey(event) {
+    if (event.code.startsWith("Key")) return event.code.slice(3).toLowerCase();
+    if (event.code.startsWith("Digit")) return event.code.slice(5);
+    if (event.code.startsWith("Numpad") && /^Numpad[0-9]$/.test(event.code)) return event.code.slice(6);
+    if (codeNames[event.code]) return codeNames[event.code];
+    const named = keyNames[event.key];
+    if (named) return named;
+    if (/^F([1-9]|1[0-2])$/.test(event.key)) return event.key.toLowerCase();
+    return null;
+  }
   viewport.addEventListener("keydown", event => {
-    const keyMap = { " ":"space", "Escape":"escape", "Enter":"enter", "Tab":"tab",
-      "Backspace":"backspace", "Delete":"delete", "ArrowUp":"up", "ArrowDown":"down",
-      "ArrowLeft":"left", "ArrowRight":"right", "PageUp":"pageup", "PageDown":"pagedown",
-      "Control":"ctrl", "Meta":"meta" };
-    const key = keyMap[event.key] || event.key;
-    if (key.length === 1 || ["space","escape","enter","tab","backspace","delete","up","down","left","right","pageup","pagedown","shift","ctrl","alt","meta"].includes(key.toLowerCase()) || /^F([1-9]|1[0-2])$/.test(key)) {
-      event.preventDefault();
-      send({type:"key",key});
-    }
+    const key = remoteKey(event);
+    if (!key || event.repeat) return;
+    event.preventDefault();
+    send({type:"keydown",key});
   });
-  viewport.addEventListener("pointerdown", () => viewport.focus());
+  viewport.addEventListener("keyup", event => {
+    const key = remoteKey(event);
+    if (!key) return;
+    event.preventDefault();
+    send({type:"keyup",key});
+  });
+  viewport.addEventListener("blur", () => {
+    for (const key of ["shift","ctrl","alt","win"]) send({type:"keyup",key});
+  });
   connectButton.disabled = false;
   disconnectButton.disabled = true;
 })();
