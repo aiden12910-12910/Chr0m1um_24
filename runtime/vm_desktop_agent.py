@@ -57,12 +57,12 @@ def discover_session(token: str) -> str | None:
 
 
 def screen_size() -> tuple[int, int]:
-    with mss.mss() as capture:
+    with mss.MSS(backend="xgetimage") as capture:
         monitor = capture.monitors[0]
         return int(monitor["width"]), int(monitor["height"])
 
 
-def capture_jpeg(capture: mss.mss) -> bytes:
+def capture_jpeg(capture) -> bytes:
     monitor = capture.monitors[0]
     shot = capture.grab(monitor)
     image = Image.frombytes("RGB", shot.size, shot.rgb)
@@ -143,7 +143,7 @@ async def run_session(session_id: str, token: str) -> None:
     ) as ws:
         print(f"[Chr0m1um] Panel connected. Desktop: {width}x{height}; stream: {FPS} FPS.")
         try:
-            with mss.mss() as capture:
+            with mss.MSS(backend="xgetimage") as capture:
                 frame_interval = 1.0 / FPS
                 next_frame = time.monotonic()
                 while True:
