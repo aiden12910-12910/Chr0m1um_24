@@ -1,6 +1,7 @@
 const encoder = new TextEncoder();
 const COOKIE_NAME = "__Host-chromium24_session";
 const STATE_COOKIE = "__Host-chromium24_oauth_state";
+const TURNSTILE_COOKIE = "__Host-chromium24_turnstile";
 const MAX_AGE = 7 * 24 * 60 * 60;
 
 function b64url(bytes) {
@@ -62,4 +63,5 @@ export async function currentSession(request, env) {
 }
 export const SESSION_COOKIE=COOKIE_NAME;
 export const STATE_COOKIE_NAME=STATE_COOKIE;
+export const TURNSTILE_COOKIE_NAME=TURNSTILE_COOKIE;
 export const SESSION_MAX_AGE=MAX_AGE;
