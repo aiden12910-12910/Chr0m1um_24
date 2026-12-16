@@ -316,6 +316,8 @@
     fullscreenButton.setAttribute("aria-pressed", String(active));
   }
   if (fullscreenButton) {
+    fullscreenButton.addEventListener("pointerdown", event => event.stopPropagation());
+    fullscreenButton.addEventListener("pointerup", event => event.stopPropagation());
     fullscreenButton.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
