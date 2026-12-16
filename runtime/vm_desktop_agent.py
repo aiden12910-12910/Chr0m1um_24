@@ -152,7 +152,11 @@ async def run_session(session_id: str, token: str) -> None:
                         if isinstance(raw, str):
                             try:
                                 message = json.loads(raw)
-                                if message.get("type") == "panel_hello":
+                                message_type = message.get("type")
+                                if message_type == "peer_disconnected":
+                                    print("[Chr0m1um] Panel disconnected. Returning to session discovery.")
+                                    return
+                                if message_type == "panel_hello":
                                     await ws.send(json.dumps({"type": "agent_hello", "width": width, "height": height}))
                                 else:
                                     handle_input(message, width, height)
