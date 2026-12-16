@@ -54,6 +54,7 @@
     <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="auth-button" id="desktop-connect">Connect desktop</button><button type="button" class="auth-button" id="desktop-disconnect" disabled>Disconnect</button></div>
     <div id="desktop-viewport" tabindex="0" role="application" aria-label="Remote VM display"
       style="position:relative;aspect-ratio:16/9;min-height:260px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#05080e;display:grid;place-items:center;outline:none">
+      <button type="button" id="desktop-fullscreen" class="desktop-fullscreen-button" aria-label="Enter fullscreen" aria-pressed="false">⛶ Fullscreen</button>
       <div id="desktop-placeholder" style="padding:24px;text-align:center;color:#94a3b8;font-size:12px">
         <strong style="display:block;color:#dbe6f7;margin-bottom:7px">Remote display is not connected</strong>
         Connect to the active Debian desktop through the authenticated VM agent.
