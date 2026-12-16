@@ -7,7 +7,7 @@ export async function onRequestGet({request,env}) {
   const url=new URL("https://github.com/login/oauth/authorize");
   url.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
   url.searchParams.set("redirect_uri",CALLBACK_URL);
-  url.searchParams.set("scope","read:user");
+  url.searchParams.set("scope","read:user user:email");
   url.searchParams.set("state",state);
   return new Response(null,{status:302,headers:{Location:url.toString(),"Set-Cookie":stateCookie,"Cache-Control":"no-store"}});
 }
