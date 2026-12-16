@@ -8,17 +8,14 @@
   const setMessage = value => { message.textContent = value; };
   async function getTicket() {
     if (ticket && Date.now() < ticketExpiry - 30000) return ticket;
-    const token = typeof window.chr0m1umGetTurnstileToken === "function" ? window.chr0m1umGetTurnstileToken() : "";
-    if (!token) throw new Error("Complete Cloudflare verification first.");
     const response = await fetch("/api/remote/ticket", {
       method: "POST", credentials: "same-origin", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({turnstile_token: token})
+      body: "{}"
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "Could not authorize VM control.");
     ticket = data.ticket;
     ticketExpiry = Date.parse(data.expires_at) || Date.now() + 4 * 60 * 1000;
-    if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
     return ticket;
   }
   async function api(path, options = {}) {
@@ -69,16 +66,7 @@
   $("vm-refresh").addEventListener("click", refresh);
   $("vm-start").addEventListener("click", () => lifecycle("start"));
   $("vm-stop").addEventListener("click", () => lifecycle("stop"));
-  window.addEventListener("chr0m1um-turnstile-ready", refresh);
-  $("turnstile-box")?.addEventListener("change", () => {});
   $("vm-start").disabled = $("vm-stop").disabled = true;
   $("vm-refresh").addEventListener("click", () => {});
-  // Status is queried after the first successful verification; no polling loop creates repeated API traffic.
-  const verifyState = $("turnstile-state");
-  if (verifyState) {
-    const observer = new MutationObserver(() => {
-      if (verifyState.textContent.includes("Challenge completed")) refresh();
-    });
-    observer.observe(verifyState,{childList:true,subtree:true,characterData:true});
-  }
+  refresh();
 })();
