@@ -25,3 +25,10 @@ Open `index.html` locally or deploy the repository as a static site (for example
 5. Connect verified runtime and browser telemetry.
 
 Never place OAuth client secrets, API tokens, or other credentials in frontend files.
+
+
+## InstaBox VM control
+
+The panel's VM controls use the separate Cloudflare Worker `chr0m1um-vm-cc-api`. The Worker keeps the InstaBox API key in a Cloudflare Secret and only accepts short-lived signed tickets issued after the panel's GitHub session and Turnstile checks. It exposes VM status, start, stop, info, and operation polling; it deliberately has no machine deletion or arbitrary shell endpoint.
+
+Worker source is mirrored in `worker/worker.js`. Configure `INSTABOX_API_KEY`, `PANEL_BRIDGE_SECRET`, `RUNTIME_INGEST_TOKEN`, and `TURNSTILE_SECRET` as Worker secrets. The configured machine ID is kept server-side in the Worker source.
