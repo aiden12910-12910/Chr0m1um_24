@@ -56,8 +56,8 @@ async function validTicket(request, env) {
     return payload;
   } catch { return null; }
 }
-function runtimeAuthorized(request, env) {
-  return !!env.RUNTIME_INGEST_TOKEN && request.headers.get("Authorization") === "Bearer " + env.RUNTIME_INGEST_TOKEN;
+function vmAgentAuthorized(request, env) {
+  return !!env.VM_AGENT_TOKEN && env.VM_AGENT_TOKEN.length >= 32 && request.headers.get("Authorization") === "Bearer " + env.VM_AGENT_TOKEN;
 }
 async function readLimitedJson(request) {
   const length = Number(request.headers.get("Content-Length") || 0);
@@ -112,18 +112,6 @@ export default {
     }, result.success ? 200 : 403, origin);
   }
 
-  if (url.pathname === "/api/runtime/report" && request.method === "POST") {
-   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
-   let data; try { data = await readLimitedJson(request); } catch { return json({ ok: false, error: "invalid_payload" }, 400, origin); }
-   const allowed = ["chromium", "gpu", "cpu", "memory", "runtime_id"];
-   if (!data || typeof data !== "object") return json({ ok: false, error: "invalid_payload" }, 400, origin);
-   const clean = {};
-   for (const key of allowed) { const v = data[key]; if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") clean[key] = String(v).slice(0, 120); }
-   clean.received_at = new Date().toISOString();
-   await env.RUNTIME_STATUS.put("latest", JSON.stringify(clean), { expirationTtl: 86400 });
-   return json({ ok: true, received_at: clean.received_at }, 200, origin);
-  }
-
   // Panel -> Worker: authenticated offer. A new session id is single-use.
   if (url.pathname === "/api/remote/offer" && request.method === "POST") {
    const ticket = await validTicket(request, env);
@@ -145,10 +133,10 @@ export default {
    return json({ ok: true, pending: false, sdp: answer.sdp, type: "answer" }, 200, origin);
   }
 
-  // Colab runtime -> Worker: discover and consume the next pending offer.
+  // Legacy runtime signaling -> Worker: discover and consume the next pending offer.
   // KV list is scoped to the remote signaling prefix; only valid offer keys are read.
   if (url.pathname === "/api/runtime/remote/next" && request.method === "GET") {
-   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+   if (!vmAgentAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
    const listed = await env.RUNTIME_STATUS.list({ prefix: "remote:", limit: 100 });
    for (const item of listed.keys) {
     const match = /^remote:([0-9a-f-]{36}):offer$/i.exec(item.name);
@@ -173,7 +161,7 @@ export default {
     const ticket = await validTicket(ticketRequest, env);
     if (!ticket || ticket.sid !== sid) return json({ ok: false, error: "invalid_or_expired_ticket" }, 401, origin);
     await env.RUNTIME_STATUS.put("remote:ws-pending:" + sid, JSON.stringify({ created_at: Date.now() }), { expirationTtl: 300 });
-   } else if (!runtimeAuthorized(request, env)) {
+   } else if (!vmAgentAuthorized(request, env)) {
     return json({ ok: false, error: "unauthorized" }, 401, origin);
    }
    if (!env.REMOTE_RELAY) return json({ ok: false, error: "websocket_relay_not_configured" }, 503, origin);
@@ -185,9 +173,9 @@ export default {
    return env.REMOTE_RELAY.get(env.REMOTE_RELAY.idFromName(sid)).fetch(relayRequest);
   }
 
-  // Colab discovers pending WebSocket sessions without consuming WebRTC offers.
-  if (url.pathname === "/api/runtime/remote/ws-next" && request.method === "GET") {
-   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+  // VM desktop agent discovers pending WebSocket sessions.
+  if (url.pathname === "/api/vm/remote/next" && request.method === "GET") {
+   if (!vmAgentAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
    const listed = await env.RUNTIME_STATUS.list({ prefix: "remote:ws-pending:", limit: 100 });
    for (const item of listed.keys) {
     const match = /^remote:ws-pending:([0-9a-f-]{36})$/i.exec(item.name);
@@ -203,9 +191,9 @@ export default {
    return json({ ok: true, pending: true }, 200, origin);
   }
 
-  // Colab runtime -> Worker: consume the offer.
+  // Legacy runtime signaling -> Worker: consume the offer.
   if (url.pathname === "/api/runtime/remote/offer" && request.method === "GET") {
-   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+   if (!vmAgentAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
    const sid = url.searchParams.get("session_id");
    if (!validSid(sid)) return json({ ok: false, error: "invalid_session" }, 400, origin);
    const key = "remote:" + sid + ":offer";
@@ -215,9 +203,9 @@ export default {
    return json({ ok: true, pending: false, sdp: offer.sdp, type: "offer" }, 200, origin);
   }
 
-  // Colab runtime -> Worker: publish answer.
+  // Legacy runtime signaling -> Worker: publish answer.
   if (url.pathname === "/api/runtime/remote/answer" && request.method === "POST") {
-   if (!runtimeAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
+   if (!vmAgentAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
    let body; try { body = await readLimitedJson(request); } catch { return json({ ok: false, error: "invalid_payload" }, 400, origin); }
    if (!validSid(body.session_id) || typeof body.sdp !== "string" || body.sdp.length > MAX_SIGNAL_BYTES / 2 || !body.sdp.includes("v=0")) return json({ ok: false, error: "invalid_answer" }, 400, origin);
    await env.RUNTIME_STATUS.put("remote:" + body.session_id + ":answer", JSON.stringify({ sdp: body.sdp, created_at: Date.now() }), { expirationTtl: SIGNAL_TTL });
@@ -268,7 +256,7 @@ export default {
 };
 
 
-// Durable Object relay for the experimental WebSocket transport.
+// Durable Object relay for the VM desktop WebSocket transport.
 // Uses the WebSocket Hibernation API so idle sockets do not pin an isolate in memory.
 export class Chr0m1umRelay {
  constructor(state, env) {
