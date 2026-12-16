@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Chr0m1um VM remote desktop agent.
+
+Captures the active X11 desktop and relays JPEG frames through the authenticated
+Chr0m1um Cloudflare Worker. Accepts only explicit mouse/keyboard input events;
+it does not expose a shell, file browser, or VM lifecycle operations.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+import pyautogui
+import requests
+import websockets
+from PIL import Image
+import mss
+
+API_BASE = os.environ.get("CHR0M1UM_API_BASE", "https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev").rstrip("/")
+TOKEN_FILE = Path(os.environ.get("CHR0M1UM_AGENT_TOKEN_FILE", "/data/Chr0m1um/config/vm-agent-token"))
+FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "8")), 15))
+JPEG_QUALITY = max(35, min(int(os.environ.get("CHR0M1UM_JPEG_QUALITY", "65")), 85))
+MAX_FRAME_BYTES = 1_500_000
+POLL_SECONDS = 2.0
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0
+
+
+def load_token() -> str:
+    value = os.environ.get("CHR0M1UM_VM_AGENT_TOKEN", "").strip()
+    if not value and TOKEN_FILE.exists():
+        value = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    if len(value) < 32:
+        raise RuntimeError("VM agent token is missing or too short. Store it in the protected token file.")
+    return value
+
+
+def auth_headers(token: str) -> dict[str, str]:
+    return {"Authorization": "Bearer " + token, "Accept": "application/json"}
+
+
+def discover_session(token: str) -> str | None:
+    response = requests.get(API_BASE + "/api/vm/remote/next", headers=auth_headers(token), timeout=15)
+    response.raise_for_status()
+    data = response.json()
+    if not data.get("ok"):
+        raise RuntimeError(data.get("error", "session discovery failed"))
+    return data.get("session_id") if not data.get("pending") else None
+
+
+def screen_size() -> tuple[int, int]:
+    with mss.mss() as capture:
+        monitor = capture.monitors[0]
+        return int(monitor["width"]), int(monitor["height"])
+
+
+def capture_jpeg(capture: mss.mss) -> bytes:
+    monitor = capture.monitors[0]
+    shot = capture.grab(monitor)
+    image = Image.frombytes("RGB", shot.size, shot.rgb)
+    output = io.BytesIO()
+    image.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+    return output.getvalue()
+
+
+def handle_input(message: dict, width: int, height: int) -> None:
+    kind = message.get("type")
+    if kind == "pointer":
+        x = message.get("x")
+        y = message.get("y")
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            px = max(0, min(width - 1, round(float(x) * (width - 1))))
+            py = max(0, min(height - 1, round(float(y) * (height - 1))))
+            pyautogui.moveTo(px, py, duration=0)
+    elif kind == "click":
+        button = message.get("button", "left")
+        if button in ("left", "right", "middle"):
+            pyautogui.click(button=button)
+    elif kind == "scroll":
+        dx = max(-1200, min(1200, int(message.get("dx", 0))))
+        dy = max(-1200, min(1200, int(message.get("dy", 0))))
+        if dx:
+            pyautogui.hscroll(int(dx / 120))
+        if dy:
+            pyautogui.scroll(int(-dy / 120))
+    elif kind == "key":
+        key = message.get("key")
+        allowed = {
+            "enter", "tab", "escape", "backspace", "delete", "space",
+            "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+            "shift", "ctrl", "alt", "meta", "f1", "f2", "f3", "f4", "f5",
+            "f6", "f7", "f8", "f9", "f10", "f11", "f12"
+        }
+        if isinstance(key, str) and (key.lower() in allowed or (len(key) == 1 and key.isprintable())):
+            pyautogui.press(key.lower() if key.lower() in allowed else key)
+
+
+async def run_session(session_id: str, token: str) -> None:
+    socket_url = API_BASE.replace("https://", "wss://").replace("http://", "ws://")
+    socket_url += "/api/remote/socket?role=runtime&session_id=" + session_id
+    width, height = screen_size()
+    headers = auth_headers(token)
+    async with websockets.connect(
+        socket_url, additional_headers=headers, max_size=2 * 1024 * 1024,
+        ping_interval=20, ping_timeout=20, close_timeout=5
+    ) as ws:
+        print(f"[Chr0m1um] Panel connected. Desktop: {width}x{height}; stream: {FPS} FPS.")
+        with mss.mss() as capture:
+            frame_interval = 1.0 / FPS
+            next_frame = time.monotonic()
+            while True:
+                try:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=0.001)
+                    if isinstance(raw, str):
+                        try:
+                            message = json.loads(raw)
+                            if message.get("type") == "panel_hello":
+                                await ws.send(json.dumps({"type": "agent_hello", "width": width, "height": height}))
+                            else:
+                                handle_input(message, width, height)
+                        except (ValueError, TypeError, pyautogui.FailSafeException) as exc:
+                            await ws.send(json.dumps({"type": "input_error", "error": str(exc)[:160]}))
+                except asyncio.TimeoutError:
+                    pass
+                now = time.monotonic()
+                if now >= next_frame:
+                    frame = capture_jpeg(capture)
+                    if len(frame) <= MAX_FRAME_BYTES:
+                        await ws.send(frame)
+                    next_frame = now + frame_interval
+
+
+async def main() -> None:
+    token = load_token()
+    print("[Chr0m1um] VM desktop agent starting. No shell-control endpoint is enabled.")
+    while True:
+        try:
+            session_id = await asyncio.to_thread(discover_session, token)
+            if session_id:
+                await run_session(session_id, token)
+            else:
+                await asyncio.sleep(POLL_SECONDS)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"[Chr0m1um] Agent reconnecting after error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            await asyncio.sleep(5)
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n[Chr0m1um] Agent stopped.")
