@@ -1,57 +1,87 @@
-# Chr0m1um remote Chromium bridge
+# Chr0m1um remote desktop operations
 
-This milestone adds the Panel ticket endpoint, Worker signaling source, browser controls, and a Colab-side WebRTC bridge. It is intentionally opt-in: no VM is started or stopped by the website, and no arbitrary Python or shell execution is exposed.
+This is the active InstaBox VM remote-desktop deployment. It replaces the old Colab browser bridge.
 
-## Required Cloudflare configuration
+## Components
 
-Add the same randomly generated secret (at least 32 characters) as a **Secret**, not a plain-text variable, in both:
+- Pages panel: `chr0m1um-24-panel.plat1num.dpdns.org`
+- API Worker: `chr0m1um-vm-cc-api`
+- Durable Object class/binding: `Chr0m1umRelay` / `REMOTE_RELAY`
+- KV binding: `RUNTIME_STATUS`
+- VM service: `chr0m1um-agent.service`
 
-- Pages project `chr0m1um-24-panel`: `PANEL_BRIDGE_SECRET`
-- Worker `chr0m1um-24-api`: `PANEL_BRIDGE_SECRET`
+## Required configuration
 
-Keep the existing Worker secrets and bindings:
+Keep the existing configuration unchanged unless a reviewed change specifically requires it:
 
-- `RUNTIME_INGEST_TOKEN` (existing)
-- `TURNSTILE_SECRET` (existing)
-- KV binding `RUNTIME_STATUS` (existing)
+- Worker secrets: `INSTABOX_API_KEY`, `PANEL_BRIDGE_SECRET`, `TURNSTILE_SECRET`, `VM_AGENT_TOKEN`
+- Worker bindings: `REMOTE_RELAY`, `RUNTIME_STATUS`
+- Pages secret: `PANEL_BRIDGE_SECRET` (same signing secret as the Worker)
 
-Do not commit or paste any secret into the repository, notebook output, or browser code. The Pages function signs a five-minute ticket only after the existing GitHub session check. The Worker validates that ticket before accepting Panel signaling.
+Never put secret values in GitHub, browser JavaScript, issue comments, screenshots, or chat.
 
-## Deploy the Worker source
+## Deploy sequence
 
-The canonical Worker source is `worker/worker.js`. Deploy it to the existing Worker `chr0m1um-24-api` after reviewing the PR. Preserve the existing `RUNTIME_STATUS` KV binding and secrets. This source keeps the health, config, status, Turnstile, and telemetry routes while adding short-lived WebRTC signaling routes. Merging the Pages repository alone does **not** deploy this Worker.
+1. Review and merge the Pages/Worker source PR.
+2. Wait for the existing Cloudflare Pages GitHub integration to finish deploying the panel.
+3. Deploy `worker/worker.js` separately to the **existing** `chr0m1um-vm-cc-api` Worker. Preserve all current secrets and bindings; do not create a replacement Worker or namespace.
+4. Update the VM agent using the safe procedure below.
+5. Run the end-to-end checklist in [MAINTENANCE.md](MAINTENANCE.md).
 
-## Prepare Colab
+Merging GitHub code does not deploy the Worker or update the Python file already running on the VM.
 
-Run the following setup in a Colab cell:
+## Safe VM agent update
+
+Run on the InstaBox VM as the same Linux user that owns the existing service:
 
 ```bash
-!apt-get update -qq
-!apt-get install -y -qq xvfb
-!pip -q install playwright aiortc av mss numpy
-!python -m playwright install chromium
+cd /data/Chr0m1um
+mkdir -p remote/backups
+cp remote/vm_desktop_agent.py "remote/backups/vm_desktop_agent.py.$(date +%Y%m%d-%H%M%S).bak"
+curl -fL https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/vm_desktop_agent.py -o /tmp/vm_desktop_agent.py
+venv/bin/python -m py_compile /tmp/vm_desktop_agent.py
+install -m 700 /tmp/vm_desktop_agent.py remote/vm_desktop_agent.py
+systemctl --user restart chr0m1um-agent.service
+systemctl --user status chr0m1um-agent.service --no-pager
 ```
 
-In Colab Secrets, enable notebook access for the existing `CHR0M1UM_RUNTIME_TOKEN`. Then download and start the bridge in a notebook cell:
+Only run this after the PR has been merged to `main`. The commands keep a timestamped backup, validate Python syntax before replacement, preserve the token file and virtual environment, and restart the existing service. They do not alter Cloudflare configuration or VM lifecycle state.
 
-```python
-from urllib.request import urlretrieve
-urlretrieve(
-    "https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_remote_browser.py",
-    "/content/colab_remote_browser.py",
-)
-from google.colab import userdata
-from colab_remote_browser import create_remote_browser
-bridge = await create_remote_browser(userdata.get("CHR0M1UM_RUNTIME_TOKEN"))
+## Diagnose
+
+```bash
+systemctl --user status chr0m1um-agent.service --no-pager
+journalctl --user -u chr0m1um-agent.service -n 80 --no-pager
 ```
 
-Keep the cell/runtime active. The web panel cannot reliably start or stop a Colab VM. Stop the bridge explicitly with `await bridge.stop()`.
+Expected log flow for a successful connection:
 
-## Network behavior and limitations
+1. Agent starts and polls for a pending session.
+2. `Runtime socket opened` appears with a short session prefix.
+3. `Panel paired` appears only after the relay confirms the panel peer.
+4. Desktop frames begin streaming.
 
-- WebRTC media is peer-to-peer. STUN is configured on both peers; some NAT/firewall combinations require a TURN relay, which is not included in this free baseline.
-- The current signaling uses the existing KV namespace with short expiry. It is a simple single-session mailbox, not a high-throughput signaling service.
-- Browser navigation is limited to public HTTP(S) destinations. The Colab route handler checks every browser request and blocks local/private/reserved destinations; navigation can fail on sites that rely on private network resources.
-- The control channel supports navigation, back, forward, reload, pointer, click, wheel, key, and text actions only. It does not execute arbitrary code.
-- The first connection implementation uses a single-session offer/answer exchange. It does not yet implement reconnection, multiple simultaneous viewers, or TURN credentials.
-- A successful PR merge is not proof of live connectivity. Configure both secrets, deploy the Worker, start the Colab bridge, then test on the deployed Panel.
+If pairing does not complete within 20 seconds, the agent abandons that attempt and returns to session discovery. A transient runtime socket failure leaves the pending session available for retry until its five-minute KV expiry.
+
+## Connection-state meanings
+
+| Panel state | Meaning |
+|---|---|
+| Authorizing | GitHub session and Turnstile are being checked; a short-lived ticket is being issued. |
+| Connecting | Browser is opening the panel WebSocket to the Worker/DO relay. |
+| Handshaking | Panel socket is open, but a VM peer has not yet been confirmed. |
+| Connected | Both panel and runtime peers have been confirmed by the Durable Object. |
+| Live | A desktop frame has arrived. |
+| Reconnecting | Browser WebSocket is recovering after a transient close. |
+| Disconnected | User ended the session or no connection is active. |
+| Session expired | The five-minute ticket expired; complete Turnstile again before reconnecting. |
+
+A panel WebSocket HTTP 101 response alone is not a Connected state.
+
+## Security behavior
+
+- Only the panel role may present a signed short-lived ticket.
+- Only the VM agent may connect as the runtime role, using `VM_AGENT_TOKEN`.
+- The Durable Object relays only between peers with the same session ID.
+- Text input is constrained by the VM agent's event allowlist; frames and messages are size-limited.
+- No shell, arbitrary code, file browsing, or VM deletion route is provided.
