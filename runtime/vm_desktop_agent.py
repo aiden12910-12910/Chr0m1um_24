@@ -28,6 +28,7 @@ FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "8")), 15))
 JPEG_QUALITY = max(35, min(int(os.environ.get("CHR0M1UM_JPEG_QUALITY", "65")), 85))
 MAX_FRAME_BYTES = 1_500_000
 POLL_SECONDS = 2.0
+PAIRING_TIMEOUT_SECONDS = 20.0
 pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0
 PRESSED_KEYS: set[str] = set()
@@ -141,31 +142,67 @@ async def run_session(session_id: str, token: str) -> None:
         socket_url, additional_headers=headers, max_size=2 * 1024 * 1024,
         ping_interval=20, ping_timeout=20, close_timeout=5
     ) as ws:
-        print(f"[Chr0m1um] Panel connected. Desktop: {width}x{height}; stream: {FPS} FPS.")
+        paired = False
+        pairing_deadline = time.monotonic() + PAIRING_TIMEOUT_SECONDS
+        print(
+            f"[Chr0m1um] Runtime socket opened for session {session_id[:8]}; "
+            f"waiting up to {PAIRING_TIMEOUT_SECONDS:.0f}s for the panel."
+        )
+
+        async def mark_paired() -> None:
+            nonlocal paired
+            if paired:
+                return
+            paired = True
+            await ws.send(json.dumps({
+                "type": "agent_hello", "width": width, "height": height
+            }))
+            print(f"[Chr0m1um] Panel paired for session {session_id[:8]}; streaming desktop.")
+
         try:
             with mss.MSS(backend="xgetimage") as capture:
                 frame_interval = 1.0 / FPS
                 next_frame = time.monotonic()
                 while True:
+                    receive_timeout = 0.5 if not paired else 0.01
                     try:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=0.001)
+                        raw = await asyncio.wait_for(ws.recv(), timeout=receive_timeout)
                         if isinstance(raw, str):
                             try:
                                 message = json.loads(raw)
                                 message_type = message.get("type")
-                                if message_type == "peer_disconnected":
-                                    print("[Chr0m1um] Panel disconnected. Returning to session discovery.")
+                                if message_type == "relay_connected":
+                                    if message.get("paired"):
+                                        await mark_paired()
+                                elif message_type == "peer_connected":
+                                    if message.get("role") == "panel":
+                                        await mark_paired()
+                                elif message_type == "peer_disconnected":
+                                    print(
+                                        f"[Chr0m1um] Panel disconnected from session "
+                                        f"{session_id[:8]}. Returning to session discovery."
+                                    )
                                     return
-                                if message_type == "panel_hello":
-                                    await ws.send(json.dumps({"type": "agent_hello", "width": width, "height": height}))
-                                else:
+                                elif message_type == "panel_hello":
+                                    await mark_paired()
+                                elif paired:
                                     handle_input(message, width, height)
                             except (ValueError, TypeError, pyautogui.FailSafeException) as exc:
-                                await ws.send(json.dumps({"type": "input_error", "error": str(exc)[:160]}))
+                                if paired:
+                                    await ws.send(json.dumps({
+                                        "type": "input_error", "error": str(exc)[:160]
+                                    }))
                     except asyncio.TimeoutError:
-                        pass
+                        if not paired and time.monotonic() >= pairing_deadline:
+                            print(
+                                f"[Chr0m1um] Session {session_id[:8]} was not paired "
+                                f"within {PAIRING_TIMEOUT_SECONDS:.0f}s; abandoning it "
+                                "and returning to session discovery."
+                            )
+                            return
+
                     now = time.monotonic()
-                    if now >= next_frame:
+                    if paired and now >= next_frame:
                         frame = capture_jpeg(capture)
                         if len(frame) <= MAX_FRAME_BYTES:
                             await ws.send(frame)
@@ -179,7 +216,6 @@ async def run_session(session_id: str, token: str) -> None:
                 try: pyautogui.mouseUp(button=button)
                 except Exception: pass
                 PRESSED_BUTTONS.discard(button)
-
 
 async def main() -> None:
     token = load_token()
