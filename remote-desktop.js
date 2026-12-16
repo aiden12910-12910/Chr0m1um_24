@@ -26,9 +26,11 @@
     if (!image) {
       image = document.createElement("img");
       image.alt = "Live Chr0m1um VM desktop";
+      image.draggable = false;
       Object.assign(image.style, {
         width: "100%", height: "100%", position: "absolute", inset: "0",
-        objectFit: "contain", background: "#05080e", userSelect: "none"
+        objectFit: "contain", background: "#05080e", userSelect: "none",
+        pointerEvents: "none", WebkitUserDrag: "none"
       });
       viewport.appendChild(image);
     }
@@ -140,6 +142,11 @@
     }
   });
   disconnectButton.addEventListener("click", disconnect);
+
+  // Keep browser-native image/text dragging from stealing remote pointer gestures.
+  viewport.style.touchAction = "none";
+  viewport.style.userSelect = "none";
+  viewport.addEventListener("dragstart", event => event.preventDefault());
 
   viewport.addEventListener("pointermove", event => {
     const now = performance.now();
