@@ -113,6 +113,8 @@
     if (manuallyDisconnected) return;
     if (Date.now() >= ticketExpiresAt - 5000) {
       manuallyDisconnected = true;
+      if (frameWatchdog) clearInterval(frameWatchdog);
+      frameWatchdog = null;
       setStatus("Session expired · verify again to reconnect");
       setRuntimeBridge("Verification required");
       connectButton.disabled = false;
