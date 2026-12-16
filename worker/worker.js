@@ -6,7 +6,6 @@ const SITEKEY = "0x4AAAAAAGsk6LnsIt_4047w";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const MAX_SIGNAL_BYTES = 96 * 1024;
-const SIGNAL_TTL = 180;
 
 function corsHeaders(origin) {
   const headers = {
