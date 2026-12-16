@@ -99,9 +99,9 @@ def handle_input(message: dict, width: int, height: int) -> None:
         allowed = {
             "enter", "tab", "escape", "backspace", "delete", "space",
             "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
-            "shift", "ctrl", "alt", "win", "f1", "f2", "f3", "f4", "f5",
+            "shift", "ctrl", "alt", "winleft", "f1", "f2", "f3", "f4", "f5",
             "f6", "f7", "f8", "f9", "f10", "f11", "f12",
-            "-", "=", "[", "]", "\\\\", ";", "'", "`", ",", ".", "/"
+            "-", "=", "[", "]", "\\", ";", "'", "`", ",", ".", "/"
         }
         if isinstance(key, str) and (key.lower() in allowed or (len(key) == 1 and key.isalnum())):
             normalized = key.lower() if key.lower() in allowed else key.lower()
