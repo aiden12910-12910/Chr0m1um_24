@@ -23,6 +23,8 @@
   let ticketExpiresAt = 0;
   let sessionId = "";
   let handshakeTimer = null;
+  let frameWatchdog = null;
+  let lastFrameAt = 0;
 
   function setStatus(value) { status.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
@@ -53,6 +55,18 @@
       frameSize.height = image.naturalHeight;
       setDisplay(frameSize.width + " × " + frameSize.height);
       if (placeholder) placeholder.hidden = true;
+      lastFrameAt = Date.now();
+      retryCount = 0;
+      setStatus("Live");
+      setRuntimeBridge("Live");
+      if (!frameWatchdog) {
+        frameWatchdog = setInterval(() => {
+          if (paired && lastFrameAt && Date.now() - lastFrameAt > 30000 && status.textContent === "Live") {
+            setStatus("Connected · stream paused");
+            setRuntimeBridge("Connected · stream paused");
+          }
+        }, 5000);
+      }
     };
   }
   function getNormalizedPoint(event) {
@@ -89,7 +103,6 @@
   function setPaired() {
     if (paired) return;
     paired = true;
-    retryCount = 0;
     if (handshakeTimer) clearTimeout(handshakeTimer);
     handshakeTimer = null;
     setStatus("Connected");
@@ -158,8 +171,6 @@
       if (typeof event.data !== "string") {
         if (!paired) setPaired();
         showFrame(event.data);
-        setStatus("Live");
-        setRuntimeBridge("Live");
         return;
       }
       try {
@@ -241,6 +252,9 @@
     paired = false;
     if (retryTimer) clearTimeout(retryTimer);
     if (handshakeTimer) clearTimeout(handshakeTimer);
+    if (frameWatchdog) clearInterval(frameWatchdog);
+    frameWatchdog = null;
+    lastFrameAt = 0;
     retryTimer = handshakeTimer = null;
     const current = socket;
     socket = null;
