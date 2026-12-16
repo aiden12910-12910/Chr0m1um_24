@@ -66,6 +66,15 @@ async function readLimitedJson(request) {
   return JSON.parse(text);
 }
 function validSid(value) { return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value); }
+const AGENT_QUEUE_ID = "chr0m1um-agent-queue";
+async function queueAction(env, action, sid) {
+  const stub = env.REMOTE_RELAY.get(env.REMOTE_RELAY.idFromName(AGENT_QUEUE_ID));
+  return stub.fetch("https://queue.internal/queue/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sid })
+  });
+}
 
 export default {
  async fetch(request, env) {
@@ -74,7 +83,7 @@ export default {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
   if (url.pathname === "/api/health" && request.method === "GET")
-    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.5.0", timestamp: new Date().toISOString() }, 200, origin);
+    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.6.0", timestamp: new Date().toISOString() }, 200, origin);
 
   if (url.pathname === "/api/config" && request.method === "GET")
     return json({ ok: true, turnstile: { sitekey: SITEKEY, enabled: true }, authentication: { github_oauth: true }, remote_desktop: { enabled: !!env.PANEL_BRIDGE_SECRET && !!env.VM_AGENT_TOKEN && !!env.REMOTE_RELAY && !!env.RUNTIME_STATUS } }, 200, origin);
@@ -116,7 +125,9 @@ export default {
     const ticketRequest = new Request(request.url, { headers: { "Authorization": "Bearer " + ticketValue } });
     const ticket = await validTicket(ticketRequest, env);
     if (!ticket || ticket.sid !== sid) return json({ ok: false, error: "invalid_or_expired_ticket" }, 401, origin);
-    await env.RUNTIME_STATUS.put("remote:ws-pending:" + sid, JSON.stringify({ created_at: Date.now() }), { expirationTtl: 300 });
+    if (!env.REMOTE_RELAY) return json({ ok: false, error: "websocket_relay_not_configured" }, 503, origin);
+    const queued = await queueAction(env, "enqueue", sid);
+    if (!queued.ok) return json({ ok: false, error: "session_queue_unavailable" }, 503, origin);
    } else if (!vmAgentAuthorized(request, env)) {
     return json({ ok: false, error: "unauthorized" }, 401, origin);
    }
@@ -129,23 +140,15 @@ export default {
    return env.REMOTE_RELAY.get(env.REMOTE_RELAY.idFromName(sid)).fetch(relayRequest);
   }
 
-  // VM desktop agent discovers pending WebSocket sessions.
-  if (url.pathname === "/api/vm/remote/next" && request.method === "GET") {
+  // VM agent holds one authenticated WebSocket open; the queue DO pushes sessions as they arrive.
+  if (url.pathname === "/api/remote/agent-queue" && request.method === "GET") {
    if (!vmAgentAuthorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401, origin);
-   const listed = await env.RUNTIME_STATUS.list({ prefix: "remote:ws-pending:", limit: 100 });
-   for (const item of listed.keys) {
-    const match = /^remote:ws-pending:([0-9a-f-]{36})$/i.exec(item.name);
-    if (!match) continue;
-    const pending = await env.RUNTIME_STATUS.get(item.name, "json");
-    if (!pending || Date.now() - Number(pending.created_at || 0) > 300000) {
-     await env.RUNTIME_STATUS.delete(item.name);
-     continue;
-    }
-    // Keep the marker until the Durable Object accepts the runtime WebSocket.
-    // If the agent's first connection fails, the next poll can retry the same session.
-    return json({ ok: true, pending: false, session_id: match[1] }, 200, origin);
-   }
-   return json({ ok: true, pending: true }, 200, origin);
+   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ ok: false, error: "websocket_required" }, 426, origin);
+   if (!env.REMOTE_RELAY) return json({ ok: false, error: "websocket_relay_not_configured" }, 503, origin);
+   const queueUrl = new URL("https://queue.internal/agent");
+   const queueRequest = new Request(queueUrl, request);
+   queueRequest.headers.set("X-Queue-Role", "agent");
+   return env.REMOTE_RELAY.get(env.REMOTE_RELAY.idFromName(AGENT_QUEUE_ID)).fetch(queueRequest);
   }
 
   // InstaBox VM control: short-lived server-signed panel ticket required for all operations.
@@ -199,6 +202,37 @@ export class Chr0m1umRelay {
   this.env = env;
  }
  async fetch(request) {
+  const url = new URL(request.url);
+  const queueActionName = url.pathname.match(/^\/queue\/(enqueue|ack|remove)$/)?.[1];
+  if (queueActionName && request.method === "POST") {
+   let body;
+   try { body = await request.json(); } catch { return new Response("Invalid JSON", { status: 400 }); }
+   const sid = body?.session_id;
+   if (!validSid(sid)) return new Response("Invalid session", { status: 400 });
+   const key = "pending:" + sid;
+   if (queueActionName === "enqueue") {
+    await this.ctx.storage.put(key, { created_at: Date.now() });
+    for (const socket of this.ctx.getWebSockets("agent-queue")) await this.sendAvailable(socket);
+   } else {
+    await this.ctx.storage.delete(key);
+   }
+   return Response.json({ ok: true });
+  }
+
+  if (url.pathname === "/agent" && request.headers.get("X-Queue-Role") === "agent") {
+   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
+   const pair = new WebSocketPair();
+   const [client, server] = Object.values(pair);
+   for (const oldSocket of this.ctx.getWebSockets("agent-queue")) {
+    try { oldSocket.close(4001, "Agent queue connection replaced"); } catch {}
+   }
+   server.serializeAttachment({ role: "agent-queue" });
+   this.ctx.acceptWebSocket(server, ["agent-queue"]);
+   server.send(JSON.stringify({ type: "queue_ready" }));
+   await this.sendAvailable(server);
+   return new Response(null, { status: 101, webSocket: client });
+  }
+
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
    return new Response("WebSocket upgrade required", { status: 426 });
   }
@@ -215,9 +249,9 @@ export class Chr0m1umRelay {
   }
   server.serializeAttachment({ sessionId: sid, role });
   this.ctx.acceptWebSocket(server, [role]);
-  if (role === "runtime" && this.env.RUNTIME_STATUS) {
-   // Acknowledge the queued session only after the runtime socket has been accepted.
-   try { await this.env.RUNTIME_STATUS.delete("remote:ws-pending:" + sid); } catch {}
+  if (role === "runtime") {
+   // Acknowledge only after the runtime WebSocket has been accepted by its session DO.
+   try { await queueAction(this.env, "ack", sid); } catch {}
   }
   const otherRole = role === "panel" ? "runtime" : "panel";
   const peers = this.ctx.getWebSockets(otherRole).filter(socket => {
@@ -234,8 +268,26 @@ export class Chr0m1umRelay {
   }
   return new Response(null, { status: 101, webSocket: client });
  }
+ async sendAvailable(socket) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  const entries = await this.ctx.storage.list({ prefix: "pending:", limit: 1 });
+  for (const [key, value] of entries) {
+   const sid = key.slice("pending:".length);
+   if (!validSid(sid)) { await this.ctx.storage.delete(key); continue; }
+   if (!value || Date.now() - Number(value.created_at || 0) > 300000) {
+    await this.ctx.storage.delete(key);
+    continue;
+   }
+   try { socket.send(JSON.stringify({ type: "session_available", session_id: sid })); } catch {}
+   return;
+  }
+ }
  async webSocketMessage(socket, message) {
   const attachment = socket.deserializeAttachment();
+  if (attachment?.role === "agent-queue") {
+   await this.sendAvailable(socket);
+   return;
+  }
   if (!attachment || !validSid(attachment.sessionId)) {
    try { socket.close(1008, "Invalid session attachment"); } catch {}
    return;
@@ -257,6 +309,7 @@ export class Chr0m1umRelay {
  }
  async webSocketClose(socket, code, reason, wasClean) {
   const attachment = socket.deserializeAttachment();
+  if (attachment?.role === "agent-queue") return;
   if (!attachment?.sessionId || !["panel", "runtime"].includes(attachment.role)) {
    try { socket.close(); } catch {}
    return;
@@ -279,18 +332,12 @@ export class Chr0m1umRelay {
    return peerAttachment?.sessionId === attachment.sessionId && peer.readyState === WebSocket.OPEN;
   });
 
-  if (attachment.role === "runtime" && peers.length > 0 && this.env.RUNTIME_STATUS) {
-   // Keep an active panel alive while the agent returns to session discovery.
-   try {
-    await this.env.RUNTIME_STATUS.put(
-     "remote:ws-pending:" + attachment.sessionId,
-     JSON.stringify({ created_at: Date.now() }),
-     { expirationTtl: 300 }
-    );
-   } catch {}
-  } else if (attachment.role === "panel" && this.env.RUNTIME_STATUS) {
-   // A manually closed panel must not leave a queued session for the agent.
-   try { await this.env.RUNTIME_STATUS.delete("remote:ws-pending:" + attachment.sessionId); } catch {}
+  if (attachment.role === "runtime" && peers.length > 0) {
+   // Requeue an active panel session when the runtime agent drops its socket.
+   try { await queueAction(this.env, "enqueue", attachment.sessionId); } catch {}
+  } else if (attachment.role === "panel") {
+   // A closed panel must not leave a stale session for the agent.
+   try { await queueAction(this.env, "remove", attachment.sessionId); } catch {}
   }
 
   for (const peer of peers) {
