@@ -11,7 +11,7 @@ import time
 import urllib.request
 import urllib.error
 
-API = "https://chr0m1um-24-api.aidenliu2026.workers.dev/api/runtime/report"
+API = "https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev/api/runtime/report"
 TOKEN = os.environ.get("CHR0M1UM_RUNTIME_TOKEN")
 INTERVAL = 30
 
