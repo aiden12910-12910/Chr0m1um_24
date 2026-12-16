@@ -90,7 +90,7 @@ export default {
 
   if (url.pathname === "/api/status" && request.method === "GET") {
    return json({
-    ok: true, api: "online", version: "0.5.0",
+    ok: true, api: "online", version: "0.6.0",
     authentication: "configured", turnstile: "configured",
     remote_desktop: env.PANEL_BRIDGE_SECRET && env.VM_AGENT_TOKEN && env.REMOTE_RELAY && env.RUNTIME_STATUS ? "configured" : "not_fully_configured",
     timestamp: new Date().toISOString()
