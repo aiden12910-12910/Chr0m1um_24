@@ -1,0 +1,1 @@
+mss>=9.0,<11\nPillow>=10.0,<13\nPyAutoGUI>=0.9.54,<1\nrequests>=2.31,<3\nwebsockets>=12,<16\n
