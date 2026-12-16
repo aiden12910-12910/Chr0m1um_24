@@ -74,16 +74,16 @@ export default {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
   if (url.pathname === "/api/health" && request.method === "GET")
-    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.3.0", timestamp: new Date().toISOString() }, 200, origin);
+    return json({ ok: true, service: "Chr0m1um_24 API", status: "online", version: "0.5.0", timestamp: new Date().toISOString() }, 200, origin);
 
   if (url.pathname === "/api/config" && request.method === "GET")
-    return json({ ok: true, turnstile: { sitekey: SITEKEY, enabled: true }, authentication: { github_oauth: true }, remote_desktop: { enabled: !!env.PANEL_BRIDGE_SECRET && !!env.VM_AGENT_TOKEN } }, 200, origin);
+    return json({ ok: true, turnstile: { sitekey: SITEKEY, enabled: true }, authentication: { github_oauth: true }, remote_desktop: { enabled: !!env.PANEL_BRIDGE_SECRET && !!env.VM_AGENT_TOKEN && !!env.REMOTE_RELAY && !!env.RUNTIME_STATUS } }, 200, origin);
 
   if (url.pathname === "/api/status" && request.method === "GET") {
    return json({
-    ok: true, api: "online", version: "0.4.0",
+    ok: true, api: "online", version: "0.5.0",
     authentication: "configured", turnstile: "configured",
-    remote_desktop: env.VM_AGENT_TOKEN ? "configured" : "agent_token_required",
+    remote_desktop: env.PANEL_BRIDGE_SECRET && env.VM_AGENT_TOKEN && env.REMOTE_RELAY && env.RUNTIME_STATUS ? "configured" : "not_fully_configured",
     timestamp: new Date().toISOString()
    }, 200, origin);
   }
