@@ -20,25 +20,6 @@ export async function onRequestPost({ request, env }) {
   if (!env.PANEL_BRIDGE_SECRET || env.PANEL_BRIDGE_SECRET.length < 32) {
     return Response.json({ ok: false, error: "bridge_secret_not_configured" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-  let body = {};
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: "invalid_json" }, { status: 400 }); }
-  if (!body || typeof body.turnstile_token !== "string" || body.turnstile_token.length > 4096) {
-    return Response.json({ ok: false, error: "turnstile_required" }, { status: 400 });
-  }
-  const verification = await fetch("https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev/api/turnstile/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token: body.turnstile_token })
-  });
-  const verified = await verification.json().catch(() => ({ ok: false }));
-  if (!verification.ok || !verified.ok) {
-    return Response.json({
-      ok: false,
-      error: "turnstile_verification_failed",
-      error_codes: Array.isArray(verified.error_codes) ? verified.error_codes : ["siteverify_unavailable"],
-      hostname: verified.hostname || null
-    }, { status: 403, headers: { "Cache-Control": "no-store" } });
-  }
   const payload = {
     v: 1,
     sid: crypto.randomUUID(),
