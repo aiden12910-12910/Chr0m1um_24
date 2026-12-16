@@ -1,24 +1,48 @@
 # Chr0m1um_24
 
-Chr0m1um control panel for the InstaBox VM.
+Chr0m1um control panel and remote desktop agent for the InstaBox VM.
 
-## Current features
+## Panel features
 
 - GitHub sign-in and Cloudflare Turnstile verification.
 - Protected InstaBox VM status, start, stop, and operation polling through the `chr0m1um-vm-cc-api` Worker.
-- A remote desktop viewport placeholder for the upcoming VM-side display and input agent.
+- Remote desktop viewport with JPEG screen streaming and proportional absolute mouse positioning.
 
-## Remote desktop direction
+## VM desktop agent
 
-The old Colab-based WebRTC browser bridge and experimental JPEG/WebSocket viewer have been removed from the panel. Colab is no longer part of the runtime architecture.
+The old Colab/WebRTC browser bridge and experimental JPEG/WebSocket viewer have been removed. Remote desktop now connects directly to the InstaBox VM. The agent captures the active X11 desktop, streams JPEG frames through the authenticated Worker relay, and accepts only bounded mouse, click, scroll, and keyboard events. It does not expose a shell, arbitrary commands, file access, or VM deletion.
 
-The replacement will connect directly to the InstaBox VM through an authenticated outbound agent and a secure transport. The display will be rendered inside the panel viewport. Mouse movement will use normalized absolute coordinates (X/Y ratios from 0 to 1) mapped against the actual displayed image, allowing direct pointer repositioning without relative movement drift. Clicks and keyboard input will be separate authenticated input events.
+### Worker secret
 
-The viewport is currently only a placeholder; remote display and input are not yet implemented.
+Add a new Cloudflare Worker Secret named `VM_AGENT_TOKEN` to `chr0m1um-vm-cc-api`. Use a randomly generated value of at least 32 characters. Do not commit it or place it in frontend code. The same value is stored in the VM at `/data/Chr0m1um/config/vm-agent-token` with owner-only permissions.
+
+### Install and run on the VM
+
+Run these commands on the InstaBox Linux VM after the desktop/X11 session is available:
+
+```bash
+cd /data/Chr0m1um
+mkdir -p config
+chmod 700 config
+nano config/vm-agent-token
+chmod 600 config/vm-agent-token
+python3 -m venv venv-agent
+./venv-agent/bin/pip install -r <(curl -fsSL https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/requirements-vm-agent.txt)
+curl -fsSL https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/vm_desktop_agent.py -o vm_desktop_agent.py
+chmod 700 vm_desktop_agent.py
+./venv-agent/bin/python vm_desktop_agent.py
+```
+
+The token entered in the file must exactly match the Cloudflare `VM_AGENT_TOKEN` secret. Keep the agent running only while remote desktop access is needed. If the VM has no active graphical X11 display, the agent will report an error; a display server/session must be configured before screen streaming can work.
+
+### Mouse coordinate model
+
+The panel converts the pointer position inside the letterboxed display into normalized coordinates `x,y` in the range 0–1. The VM agent maps those ratios to the current desktop pixel dimensions and uses absolute pointer positioning. This avoids accumulated relative-movement drift when the panel viewport is resized.
 
 ## Security
 
 - Keep InstaBox API keys and bridge secrets in Cloudflare Worker secrets.
-- Do not expose arbitrary shell access through the panel.
+- The VM agent accepts only defined input events; there is no remote shell.
 - Do not add VM deletion controls.
-- VM lifecycle operations require a signed short-lived ticket, GitHub session, and Turnstile verification.
+- Panel sessions require GitHub authentication, Turnstile verification, and a short-lived signed ticket.
+- The VM agent authenticates separately with `VM_AGENT_TOKEN`.
