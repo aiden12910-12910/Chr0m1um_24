@@ -224,6 +224,45 @@ export default {
    return json({ ok: true }, 200, origin);
   }
 
+
+  // InstaBox VM control: short-lived server-signed panel ticket required for all operations.
+  const vmMatch=url.pathname.match(/^\/vm\/operation\/([A-Za-z0-9_-]+)$/);
+  const vmRoute=["/vm/status","/vm/info","/vm/start","/vm/stop"].includes(url.pathname)||!!vmMatch;
+  if(vmRoute){
+   const ticket=await validTicket(request,env);
+   if(!ticket)return json({ok:false,error:"authentication_required"},401,origin);
+   if(!env.INSTABOX_API_KEY)return json({ok:false,error:"instabox_not_configured"},503,origin);
+   const machineId="m_agrhxezbh7lu4ehwgjr5ubadcm";
+   const callInstaBox=async(path,method="GET")=>{
+    const headers={"Authorization":"Bearer "+env.INSTABOX_API_KEY,"Accept":"application/json"};
+    const options={method,headers};
+    if(method==="POST"){headers["Content-Type"]="application/json";headers["Idempotency-Key"]=crypto.randomUUID();options.body="{}";}
+    const response=await fetch("https://api.instabox.sh/v1"+path,options);
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)return {ok:false,status:response.status,code:data?.error?.code||data?.code||"instabox_request_failed"};
+    return {ok:true,status:response.status,data};
+   };
+   if((url.pathname==="/vm/status"||url.pathname==="/vm/info")&&request.method==="GET"){
+    const result=await callInstaBox("/machines/"+machineId);
+    if(!result.ok)return json({ok:false,error:result.code,upstream_status:result.status},result.status>=500?502:result.status,origin);
+    return json({ok:true,machine:result.data.machine||result.data.result||result.data},200,origin);
+   }
+   if((url.pathname==="/vm/start"||url.pathname==="/vm/stop")&&request.method==="POST"){
+    let body={};try{body=await readLimitedJson(request);}catch{return json({ok:false,error:"invalid_json"},400,origin);}
+    if(body&&Object.keys(body).length)return json({ok:false,error:"unexpected_fields"},400,origin);
+    const action=url.pathname.endsWith("/start")?"start":"stop";
+    const result=await callInstaBox("/machines/"+machineId+"/"+action,"POST");
+    if(!result.ok)return json({ok:false,error:result.code,upstream_status:result.status},result.status>=500?502:result.status,origin);
+    return json({ok:true,operation:result.data.operation||result.data.result||result.data},202,origin);
+   }
+   if(vmMatch&&request.method==="GET"){
+    const result=await callInstaBox("/operations/"+encodeURIComponent(vmMatch[1]));
+    if(!result.ok)return json({ok:false,error:result.code,upstream_status:result.status},result.status>=500?502:result.status,origin);
+    return json({ok:true,operation:result.data.operation||result.data.result||result.data},200,origin);
+   }
+   return json({ok:false,error:"method_not_allowed"},405,origin);
+  }
+
   return json({ ok: false, error: "not_found" }, 404, origin);
  }
 };
