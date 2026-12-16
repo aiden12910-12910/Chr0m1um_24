@@ -53,6 +53,7 @@
       <div class="row"><span>Display</span><b id="desktop-display-state">Waiting for VM agent</b></div>
       <div class="row"><span>Pointer mode</span><b>Absolute position · normalized 0–1</b></div>
     </div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="auth-button" id="desktop-connect">Connect desktop</button><button type="button" class="auth-button" id="desktop-disconnect" disabled>Disconnect</button></div>
     <div id="desktop-viewport" tabindex="0" role="application" aria-label="Remote VM display"
       style="position:relative;aspect-ratio:16/9;min-height:260px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#05080e;display:grid;place-items:center;outline:none">
       <div id="desktop-placeholder" style="padding:24px;text-align:center;color:#94a3b8;font-size:12px">
@@ -142,6 +143,7 @@ refreshApiStatus();
 setInterval(refreshApiStatus,30000);
 </script>
 <script src="/vm-control.js" defer></script>
+<script src="/remote-desktop.js" defer></script>
 \n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
 </body>
 </html>
