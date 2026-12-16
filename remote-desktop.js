@@ -16,6 +16,13 @@
   let image = null;
   let frameSize = {width: 0, height: 0};
   let lastPointerAt = 0;
+  let paired = false;
+  let manuallyDisconnected = true;
+  let retryTimer = null;
+  let retryCount = 0;
+  let ticketExpiresAt = 0;
+  let sessionId = "";
+  let handshakeTimer = null;
 
   function setStatus(value) { status.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
@@ -75,86 +82,185 @@
     const data = await response.json().catch(()=>({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "Could not authorize remote desktop.");
     if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
+    ticketExpiresAt = Date.parse(data.expires_at) || Date.now() + 5 * 60 * 1000;
+    sessionId = data.session_id;
     return data;
   }
-  async function connect() {
-    connectButton.disabled = true;
-    setStatus("Authorizing…");
+  function setPaired() {
+    if (paired) return;
+    paired = true;
+    retryCount = 0;
+    if (handshakeTimer) clearTimeout(handshakeTimer);
+    handshakeTimer = null;
+    setStatus("Connected");
+    setRuntimeBridge("Connected");
+    send({type:"panel_hello"});
+  }
+  function scheduleReconnect(reason) {
+    if (manuallyDisconnected) return;
+    if (Date.now() >= ticketExpiresAt - 5000) {
+      manuallyDisconnected = true;
+      setStatus("Session expired · verify again to reconnect");
+      setRuntimeBridge("Verification required");
+      connectButton.disabled = false;
+      disconnectButton.disabled = true;
+      ticket = "";
+      sessionId = "";
+      return;
+    }
+    const delay = Math.min(15000, 1000 * Math.pow(2, retryCount++));
+    setStatus("Reconnecting · " + Math.ceil(delay / 1000) + "s");
+    setRuntimeBridge("Reconnecting");
+    if (reason) console.warn("Chr0m1um remote desktop reconnecting:", reason);
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(openSocket, delay);
+  }
+  function openSocket() {
+    if (manuallyDisconnected || !ticket || !sessionId) return;
+    if (Date.now() >= ticketExpiresAt) {
+      scheduleReconnect("Session ticket expired");
+      return;
+    }
+    setStatus("Connecting");
     setRuntimeBridge("Connecting");
-    const issued = await issueTicket();
-    ticket = issued.ticket;
     const url = new URL("/api/remote/socket", API);
     url.protocol = "wss:";
     url.searchParams.set("role", "panel");
-    url.searchParams.set("session_id", issued.session_id);
+    url.searchParams.set("session_id", sessionId);
     url.searchParams.set("ticket", ticket);
-    socket = new WebSocket(url.toString());
-    socket.binaryType = "blob";
-    socket.addEventListener("open", () => {
+    let current;
+    try {
+      current = new WebSocket(url.toString());
+      socket = current;
+      current.binaryType = "blob";
+    } catch (error) {
+      scheduleReconnect(error.message);
+      return;
+    }
+    handshakeTimer = setTimeout(() => {
+      if (current.readyState === WebSocket.OPEN && !paired) {
+        setStatus("Handshaking · still waiting for VM");
+        setRuntimeBridge("Waiting for VM agent");
+      } else if (current.readyState === WebSocket.CONNECTING) {
+        try { current.close(4000, "Connection timeout"); } catch {}
+      }
+    }, 15000);
+    current.addEventListener("open", () => {
+      if (socket !== current) return;
+      connectButton.disabled = true;
       disconnectButton.disabled = false;
-      setStatus("Connected · waiting for VM agent");
+      setStatus("Handshaking");
       setRuntimeBridge("Waiting for VM agent");
       send({type:"panel_hello"});
     });
-    socket.addEventListener("message", event => {
+    current.addEventListener("message", event => {
+      if (socket !== current) return;
       if (typeof event.data !== "string") {
+        if (!paired) setPaired();
         showFrame(event.data);
-        setStatus("Live · VM desktop connected");
-        setRuntimeBridge("Connected");
+        setStatus("Live");
+        setRuntimeBridge("Live");
         return;
       }
       try {
         const data = JSON.parse(event.data);
-        if (data.type === "peer_connected") {
-          setStatus("VM agent connected · waiting for display");
-          setRuntimeBridge("Connected · waiting for display");
-          send({type:"panel_hello"});
-        } else if (data.type === "peer_disconnected") {
-          setStatus("VM agent disconnected");
-          setRuntimeBridge("Disconnected");
+        if (data.type === "relay_connected") {
+          if (data.paired === true) setPaired();
+          else {
+            setStatus("Handshaking");
+            setRuntimeBridge("Waiting for VM agent");
+          }
+        } else if (data.type === "peer_connected" && data.role === "runtime") {
+          setPaired();
+        } else if (data.type === "peer_disconnected" && data.role === "runtime") {
+          paired = false;
+          setStatus("Handshaking · VM reconnecting");
+          setRuntimeBridge("VM disconnected · waiting to reconnect");
+          setDisplay("Waiting for VM agent");
         } else if (data.type === "agent_hello") {
           setDisplay((data.width || "?") + " × " + (data.height || "?"));
+          setPaired();
         } else if (data.type === "input_error") {
-          setStatus("Input warning: " + String(data.error || "unknown").slice(0,100));
+          console.warn("Remote input warning:", String(data.error || "unknown").slice(0, 120));
         }
-      } catch {}
+      } catch (error) {
+        console.warn("Ignored malformed remote desktop message:", error);
+      }
     });
-    socket.addEventListener("close", () => {
+    current.addEventListener("close", event => {
+      if (socket !== current) return;
       socket = null;
-      ticket = "";
-      connectButton.disabled = false;
-      disconnectButton.disabled = true;
-      setStatus("Disconnected");
-      setRuntimeBridge("Disconnected");
-      setDisplay("Waiting for VM agent");
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = "";
-      if (image) image.remove();
-      image = null;
-      if (placeholder) placeholder.hidden = false;
+      paired = false;
+      if (handshakeTimer) clearTimeout(handshakeTimer);
+      handshakeTimer = null;
+      if (manuallyDisconnected) {
+        connectButton.disabled = false;
+        disconnectButton.disabled = true;
+        setStatus("Disconnected");
+        setRuntimeBridge("Disconnected");
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = "";
+        if (image) image.remove();
+        image = null;
+        if (placeholder) placeholder.hidden = false;
+        setDisplay("Waiting for VM agent");
+      } else {
+        scheduleReconnect("WebSocket closed (" + event.code + ")");
+      }
     });
-    socket.addEventListener("error", () => {
-      setStatus("Connection error · check Worker and VM agent");
+    current.addEventListener("error", () => {
+      if (socket !== current) return;
+      setStatus("Connection error");
       setRuntimeBridge("Connection error");
     });
   }
-  function disconnect() {
-    if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000,"Panel disconnected");
-    else {
+  async function connect() {
+    if (!manuallyDisconnected || socket) return;
+    manuallyDisconnected = false;
+    retryCount = 0;
+    connectButton.disabled = true;
+    setStatus("Authorizing");
+    setRuntimeBridge("Authorizing");
+    try {
+      const issued = await issueTicket();
+      ticket = issued.ticket;
+      if (!manuallyDisconnected) openSocket();
+    } catch (error) {
+      manuallyDisconnected = true;
       connectButton.disabled = false;
       disconnectButton.disabled = true;
-      setStatus("Disconnected");
-    }
-  }
-  connectButton.addEventListener("click", async () => {
-    try { await connect(); }
-    catch (error) {
-      setStatus("Connection failed: " + error.message);
+      setStatus("Error · " + error.message);
       setRuntimeBridge("Unavailable");
-      connectButton.disabled = false;
+      ticket = "";
+      sessionId = "";
       if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
     }
-  });
+  }
+  function disconnect() {
+    manuallyDisconnected = true;
+    paired = false;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (handshakeTimer) clearTimeout(handshakeTimer);
+    retryTimer = handshakeTimer = null;
+    const current = socket;
+    socket = null;
+    ticket = "";
+    sessionId = "";
+    connectButton.disabled = false;
+    disconnectButton.disabled = true;
+    setStatus("Disconnected");
+    setRuntimeBridge("Disconnected");
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = "";
+    if (image) image.remove();
+    image = null;
+    if (placeholder) placeholder.hidden = false;
+    setDisplay("Waiting for VM agent");
+    if (current && current.readyState < WebSocket.CLOSING) {
+      try { current.close(1000, "Panel disconnected"); } catch {}
+    }
+  }
+  connectButton.addEventListener("click", connect);
   disconnectButton.addEventListener("click", disconnect);
 
   // Keep browser-native image/text dragging from stealing remote pointer gestures.
