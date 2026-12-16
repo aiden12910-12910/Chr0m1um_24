@@ -13,7 +13,6 @@
 <main class="main">
   <header class="top"><div><div class="eyebrow">Workspace / Overview</div><h1 id="page-title">Dashboard</h1></div><div class="top-right"><div class="pill" id="api-indicator">● &nbsp; API checking · v0.1.0</div><button class="auth-button" id="auth-button" type="button">Sign in with GitHub</button><div class="avatar" id="user-avatar" title="Not signed in">?</div></div></header>
   <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your Chr0m1um VM control panel. Manage the machine and connect to its remote desktop.</p></div><div class="tag">● &nbsp; Setup required</div></section>
-  <section class="verify-panel"><div><h3>Cloudflare verification</h3><p>Complete the security check before protected actions are enabled.</p><div class="verify-state" id="turnstile-state">Loading verification…</div></div><div id="turnstile-box"></div></section>
   <div class="section-head"><h3>Connection overview</h3><span id="connection-summary">Checking API connection…</span></div>
   <section class="grid" aria-label="Connection status cards">
     <article class="card"><div class="card-top">Backend API <span class="card-icon">⌂</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Cloudflare Worker health endpoint</p></article>
@@ -35,7 +34,6 @@
     <div class="rows">
       <div class="row"><span>Machine</span><b>solar-harbor-8613</b></div>
       <div class="row"><span>VM state</span><b id="vm-state">Waiting for verification</b></div>
-      <div class="row"><span>Machine ID</span><b>m_agrhxezbh7lu4ehwgjr5ubadcm</b></div>
       <div class="row"><span>Last checked</span><b id="vm-checked">—</b></div>
       <div class="row"><span>Last operation</span><b id="vm-operation">None</b></div>
     </div>
@@ -44,7 +42,7 @@
       <button type="button" class="auth-button" id="vm-start">Start VM</button>
       <button type="button" class="auth-button" id="vm-stop">Stop VM</button>
     </div>
-    <p id="vm-message" aria-live="polite" style="color:var(--muted);font-size:11px;margin:12px 0 0">Complete Cloudflare verification and sign in to manage the VM. Start/stop actions require confirmation.</p>
+    <p id="vm-message" aria-live="polite" style="color:var(--muted);font-size:11px;margin:12px 0 0">Signed-in access is required to manage the VM. Start/stop actions require confirmation.</p>
   </section>
   <div class="section-head"><h3>Remote desktop</h3><span>InstaBox VM · interactive display</span></div>
   <section class="panel" id="remote-desktop-panel" aria-label="Remote VM desktop">
@@ -88,34 +86,6 @@ async function refreshSession(){
  }catch(e){authButton.textContent='Sign in with GitHub';authButton.onclick=()=>{location.href='/auth/github';};console.error('Session check failed',e);}
 }
 refreshSession();
-let turnstileWidgetId=null;
-window.onTurnstileLoaded=async function(){
- try{
-  const cfg=await fetch(API_BASE+'/api/config',{cache:'no-store'}).then(r=>r.json());
-  if(!cfg.ok||!cfg.turnstile?.sitekey) throw new Error('Turnstile configuration missing');
-  turnstileWidgetId=turnstile.render('#turnstile-box',{sitekey:cfg.turnstile.sitekey,theme:'dark',callback:async token=>{
-   window.chr0m1umTurnstileToken=token;
-   document.getElementById('turnstile-state').textContent='✓ Challenge completed · verification is checked when connecting.';
-  },'expired-callback':()=>{window.chr0m1umTurnstileToken='';document.getElementById('turnstile-state').textContent='Verification expired. Please complete it again.';},'error-callback':()=>{document.getElementById('turnstile-state').textContent='Verification could not load.';}});
-  document.getElementById('turnstile-state').textContent='Complete the checkbox to verify this browser.';
- }catch(e){document.getElementById('turnstile-state').textContent='Turnstile configuration unavailable.';console.error(e);}
-};
-window.chr0m1umResetTurnstile=function(){
- window.chr0m1umTurnstileToken='';
- if(typeof turnstile!=='undefined' && turnstileWidgetId!==null){
-  try{turnstile.reset(turnstileWidgetId);}catch(e){console.warn('Turnstile reset failed',e);}
- }
- document.getElementById('turnstile-state').textContent='Complete the security check again before reconnecting.';
-};
-window.chr0m1umGetTurnstileToken=function(){
- try{
-  if(typeof turnstile!=='undefined' && turnstileWidgetId!==null){
-   const current=turnstile.getResponse(turnstileWidgetId);
-   if(current) window.chr0m1umTurnstileToken=current;
-  }
- }catch(e){console.warn('Could not read Turnstile response',e);}
- return typeof window.chr0m1umTurnstileToken==='string' ? window.chr0m1umTurnstileToken : '';
-};
 async function refreshApiStatus(){
  const indicator=document.getElementById('api-indicator');
  const backend=document.getElementById('backend-state');
@@ -143,6 +113,6 @@ setInterval(refreshApiStatus,30000);
 </script>
 <script src="/vm-control.js" defer></script>
 <script src="/remote-desktop.js" defer></script>
-\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
+
 </body>
 </html>
