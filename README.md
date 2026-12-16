@@ -1,41 +1,24 @@
 # Chr0m1um_24
 
-A static first-version control-panel interface for the Chr0m1um browser-runtime experiment.
+Chr0m1um control panel for the InstaBox VM.
 
-## Current status
+## Current features
 
-- Dashboard UI: implemented in `index.html`
-- Runtime/API connection: not implemented
-- GitHub OAuth: not configured
-- Cloudflare Turnstile: not configured
-- Live CPU, memory, GPU, and Chromium telemetry: not connected
+- GitHub sign-in and Cloudflare Turnstile verification.
+- Protected InstaBox VM status, start, stop, and operation polling through the `chr0m1um-vm-cc-api` Worker.
+- A remote desktop viewport placeholder for the upcoming VM-side display and input agent.
 
-The dashboard intentionally displays **Unknown** or **Not configured** until verified data sources are available. It does not simulate runtime health or resource usage.
+## Remote desktop direction
 
-## Preview
+The old Colab-based WebRTC browser bridge and experimental JPEG/WebSocket viewer have been removed from the panel. Colab is no longer part of the runtime architecture.
 
-Open `index.html` locally or deploy the repository as a static site (for example, with GitHub Pages or Cloudflare Pages).
+The replacement will connect directly to the InstaBox VM through an authenticated outbound agent and a secure transport. The display will be rendered inside the panel viewport. Mouse movement will use normalized absolute coordinates (X/Y ratios from 0 to 1) mapped against the actual displayed image, allowing direct pointer repositioning without relative movement drift. Clicks and keyboard input will be separate authenticated input events.
 
-## Planned work
+The viewport is currently only a placeholder; remote display and input are not yet implemented.
 
-1. Refine the dashboard and section layouts.
-2. Define a safe runtime status API and data contract.
-3. Add GitHub OAuth on the server side.
-4. Add server-validated Cloudflare Turnstile.
-5. Connect verified runtime and browser telemetry.
+## Security
 
-Never place OAuth client secrets, API tokens, or other credentials in frontend files.
-
-
-## InstaBox VM control
-
-The panel's VM controls use the separate Cloudflare Worker `chr0m1um-vm-cc-api`. The Worker keeps the InstaBox API key in a Cloudflare Secret and only accepts short-lived signed tickets issued after the panel's GitHub session and Turnstile checks. It exposes VM status, start, stop, info, and operation polling; it deliberately has no machine deletion or arbitrary shell endpoint.
-
-Worker source is mirrored in `worker/worker.js`. Configure `INSTABOX_API_KEY`, `PANEL_BRIDGE_SECRET`, `RUNTIME_INGEST_TOKEN`, and `TURNSTILE_SECRET` as Worker secrets. The configured machine ID is kept server-side in the Worker source.
-
-
-## InstaBox VM control
-
-The panel's VM controls use the separate Cloudflare Worker `chr0m1um-vm-cc-api`. The Worker keeps the InstaBox API key in a Cloudflare Secret and only accepts short-lived signed tickets issued after the panel's GitHub session and Turnstile checks. It exposes VM status, start, stop, info, and operation polling; it deliberately has no machine deletion or arbitrary shell endpoint.
-
-Worker source is mirrored in `worker/worker.js`. Configure `INSTABOX_API_KEY`, `PANEL_BRIDGE_SECRET`, `RUNTIME_INGEST_TOKEN`, and `TURNSTILE_SECRET` as Worker secrets. The configured machine ID is kept server-side in the Worker source.
+- Keep InstaBox API keys and bridge secrets in Cloudflare Worker secrets.
+- Do not expose arbitrary shell access through the panel.
+- Do not add VM deletion controls.
+- VM lifecycle operations require a signed short-lived ticket, GitHub session, and Turnstile verification.
