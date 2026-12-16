@@ -264,8 +264,7 @@
       setRuntimeBridge("Unavailable");
       ticket = "";
       sessionId = "";
-      if (window.chr0m1umResetTurnstile) window.chr0m1umResetTurnstile();
-    }
+      }
   }
   function disconnect() {
     manuallyDisconnected = true;
