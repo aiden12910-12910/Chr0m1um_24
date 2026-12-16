@@ -12,14 +12,14 @@
 
 <main class="main">
   <header class="top"><div><div class="eyebrow">Workspace / Overview</div><h1 id="page-title">Dashboard</h1></div><div class="top-right"><div class="pill" id="api-indicator">● &nbsp; API checking · v0.1.0</div><button class="auth-button" id="auth-button" type="button">Sign in with GitHub</button><div class="avatar" id="user-avatar" title="Not signed in">?</div></div></header>
-  <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your browser runtime control panel. Connect a runtime to begin monitoring its status.</p></div><div class="tag">● &nbsp; Setup required</div></section>
+  <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your Chr0m1um VM control panel. Manage the machine and connect to its remote desktop.</p></div><div class="tag">● &nbsp; Setup required</div></section>
   <section class="verify-panel"><div><h3>Cloudflare verification</h3><p>Complete the security check before protected actions are enabled.</p><div class="verify-state" id="turnstile-state">Loading verification…</div></div><div id="turnstile-box"></div></section>
   <div class="section-head"><h3>Connection overview</h3><span id="connection-summary">Checking API connection…</span></div>
   <section class="grid" aria-label="Connection status cards">
     <article class="card"><div class="card-top">Backend API <span class="card-icon">⌂</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Cloudflare Worker health endpoint</p></article>
     <article class="card"><div class="card-top">Authentication <span class="card-icon">♙</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>GitHub OAuth is not connected</p></article>
     <article class="card"><div class="card-top">Cloudflare <span class="card-icon">◈</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>Turnstile verification is pending</p></article>
-    <article class="card"><div class="card-top">Colab runtime <span class="card-icon">▤</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>No runtime data source connected</p></article>
+    <article class="card"><div class="card-top">InstaBox VM <span class="card-icon">▤</span></div><div class="status"><i class="dot"></i><b>Managed below</b></div><p>Machine lifecycle is managed in VM control</p></article>
     <article class="card"><div class="card-top">Chromium <span class="card-icon">◎</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Browser process not detected</p></article>
     <article class="card"><div class="card-top">GPU <span class="card-icon">▦</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Hardware telemetry unavailable</p></article>
     <article class="card"><div class="card-top">CPU <span class="card-icon">⌗</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Usage telemetry unavailable</p></article>
@@ -46,55 +46,25 @@
     </div>
     <p id="vm-message" aria-live="polite" style="color:var(--muted);font-size:11px;margin:12px 0 0">Complete Cloudflare verification and sign in to manage the VM. Start/stop actions require confirmation.</p>
   </section>
-  <div class="section-head"><h3>Remote browser</h3><span>Interactive Chromium workspace</span></div>
-  <section class="remote-workspace" aria-label="Remote Chromium browser">
-    <div class="remote-toolbar">
-      <button type="button" id="remote-back" disabled>← Back</button>
-      <button type="button" id="remote-forward" disabled>→ Forward</button>
-      <button type="button" id="remote-reload" disabled>↻ Reload</button>
-      <input aria-label="Browser address" id="remote-address" type="text" placeholder="https://example.com" autocomplete="url" spellcheck="false" disabled>
-      <button type="button" id="remote-go" disabled>Go</button>
-      <button type="button" id="remote-fullscreen" disabled>Fullscreen</button>
-    </div>
-    <div class="remote-screen" id="remote-screen">
-      <video id="remote-video" autoplay playsinline tabindex="0" aria-label="Remote Chromium screen"></video>
-      <div class="remote-placeholder" id="remote-placeholder"><strong>Remote browser is not connected</strong><p>The viewer is ready. Connect the Colab runtime bridge to start live video and enable mouse and keyboard input. No screen or input data is being simulated.</p></div>
-    </div>
-    <div class="remote-meta"><span>Connection: <b id="remote-connection-state">Bridge not configured</b></span><span>Input: <b id="remote-input-state">Unavailable</b></span><span>Transport: <b>WebRTC</b></span><button type="button" class="auth-button" id="remote-connect">Connect runtime</button><button type="button" class="auth-button" id="remote-disconnect" disabled>Disconnect viewer</button></div>
-  </section>
-  <div class="section-head"><h3>Live browser stream</h3><span>JPEG over WebSocket · experimental</span></div>
-  <section class="panel" aria-label="WebSocket transport test">
-    <h4>Remote Chromium viewport</h4>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 12px">Start the JPEG stream cell in Colab using your existing <code>bridge.page</code>, then complete verification and connect here. This streams the browser viewport only; mouse and keyboard control are not enabled yet.</p>
+  <div class="section-head"><h3>Remote desktop</h3><span>InstaBox VM · interactive display</span></div>
+  <section class="panel" id="remote-desktop-panel" aria-label="Remote VM desktop">
     <div class="rows">
-      <div class="row"><span>Stream status</span><b id="ws-test-state">Not connected</b></div>
+      <div class="row"><span>Connection</span><b id="desktop-connection-state">Not connected</b></div>
+      <div class="row"><span>Display</span><b id="desktop-display-state">Waiting for VM agent</b></div>
+      <div class="row"><span>Pointer mode</span><b>Absolute position · normalized 0–1</b></div>
     </div>
-    <div style="display:flex;gap:8px;margin-top:12px">
-      <button type="button" class="auth-button" id="ws-test-connect">Connect live stream</button>
-      <button type="button" class="auth-button" id="ws-test-disconnect" disabled>Stop stream</button>
+    <div id="desktop-viewport" tabindex="0" role="application" aria-label="Remote VM display"
+      style="position:relative;aspect-ratio:16/9;min-height:260px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#05080e;display:grid;place-items:center;outline:none">
+      <div id="desktop-placeholder" style="padding:24px;text-align:center;color:#94a3b8;font-size:12px">
+        <strong style="display:block;color:#dbe6f7;margin-bottom:7px">Remote display is not connected</strong>
+        The VM-side remote agent and secure display transport will be added next.
+      </div>
     </div>
-    <div id="ws-live-screen" role="img" aria-label="Live Chromium JPEG stream" style="position:relative;aspect-ratio:16/9;min-height:240px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:9px;background:#05080e;display:grid;place-items:center">
-      <div id="ws-live-placeholder" style="padding:20px;text-align:center;color:#94a3b8;font-size:12px">Waiting for a live browser frame…</div>
-    </div>
-    <div id="ws-test-log" aria-live="polite" style="margin-top:12px;max-height:130px;overflow:auto;color:var(--muted);font-size:11px;line-height:1.8"></div>
+    <p style="color:var(--muted);font-size:11px;margin:12px 0 0">
+      Mouse control will use proportional coordinates: the panel maps the pointer to X/Y ratios (0–1) of the displayed image and sends an absolute-position command, so the remote pointer can jump directly to that location without relative-delta drift.
+    </p>
   </section>
-  <div class="section-head"><h3>Colab runtime connection</h3><span>Read-only telemetry · updates every 30 seconds</span></div>
-  <section class="panel">
-    <h4>Connect a Google Colab session</h4>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 12px">The reporter sends Chromium process, GPU, CPU and memory status to this dashboard. It does not provide remote control or screen streaming.</p>
-    <ol style="color:#b8c5d8;font-size:12px;line-height:1.9;padding-left:20px">
-      <li>In Cloudflare Worker settings, make sure the secret <code>RUNTIME_INGEST_TOKEN</code> is set.</li>
-      <li>In Colab, add a Secret named <code>CHR0M1UM_RUNTIME_TOKEN</code> with the same token, and enable notebook access.</li>
-      <li>Run the following cell in Colab:</li>
-    </ol>
-    <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#09111f;border:1px solid var(--line);border-radius:9px;padding:13px;color:#c9d8f2;font-size:11px;line-height:1.6">from google.colab import userdata
-import os
-os.environ["CHR0M1UM_RUNTIME_TOKEN"] = userdata.get("CHR0M1UM_RUNTIME_TOKEN")
-!pip -q install psutil
-!wget -q -O /content/colab_telemetry.py https://raw.githubusercontent.com/aiden12910-12910/Chr0m1um_24/main/runtime/colab_telemetry.py
-%run /content/colab_telemetry.py</pre>
-    <p style="color:var(--muted);font-size:11px;margin:10px 0 0">Reports older than 90 seconds appear as stale. Never paste the token into this page or GitHub.</p>
-  </section>
+
   <footer class="footer"><span>Chr0m1um_24 · Experimental control interface</span><span>Telemetry is never simulated · Unknown means no verified data</span></footer>
 </main>
 </div>
@@ -156,9 +126,9 @@ async function refreshApiStatus(){
    if(!data.ok || data.api!=='online') throw new Error('Unexpected API response');
    indicator.textContent='●  API online · v'+data.version;
    backend.textContent='Online';
-   summary.textContent=data.runtime==='online'?'API connected · Runtime online':data.runtime==='stale'?'API connected · Runtime data stale':'API connected · Waiting for runtime';
+   summary.textContent='API connected · VM controls available';
    const cards=[...document.querySelectorAll('.grid .card')];
-   const values=[['Backend API','Online'],['Authentication',data.authentication==='configured'?'Configured':'OAuth pending'],['Cloudflare',data.turnstile==='configured'?'Turnstile ready':'Not configured'],['Colab runtime',data.runtime==='online'?'Online':data.runtime==='stale'?'Stale':'Not connected'],['Chromium',data.chromium||'Unknown'],['GPU',data.gpu||'Unknown'],['CPU',data.cpu||'Unknown'],['Memory',data.memory||'Unknown']];
+   const values=[['Backend API','Online'],['Authentication',data.authentication==='configured'?'Configured':'OAuth pending'],['Cloudflare',data.turnstile==='configured'?'Turnstile ready':'Not configured']];
    cards.forEach((card,i)=>{const b=card.querySelector('.status b');if(b)b.textContent=values[i][1];});
    const runtimeRow=document.querySelector('.row span');
  }catch(error){
@@ -172,7 +142,6 @@ refreshApiStatus();
 setInterval(refreshApiStatus,30000);
 </script>
 <script src="/vm-control.js" defer></script>
-<script src="/remote-bridge.js" defer></script>
-<script src="/websocket-test.js" defer></script>\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
+\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded" async defer></script>
 </body>
 </html>
