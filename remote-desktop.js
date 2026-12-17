@@ -13,9 +13,11 @@
 
   let socket = null;
   let ticket = "";
-  let objectUrl = "";
-  let image = null;
+  let canvas = null;
+  let canvasContext = null;
   let frameSize = {width: 0, height: 0};
+  let pendingFrame = null;
+  let decodingFrame = false;
   let lastPointerAt = 0;
   let paired = false;
   let manuallyDisconnected = true;
@@ -36,43 +38,70 @@
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
   }
+  function ensureCanvas() {
+    if (canvas) return;
+    canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "Live Chr0m1um VM desktop");
+    Object.assign(canvas.style, {
+      width: "100%", height: "100%", position: "absolute", inset: "0",
+      objectFit: "contain", background: "#05080e", userSelect: "none",
+      pointerEvents: "none"
+    });
+    canvasContext = canvas.getContext("2d", {alpha: false});
+    viewport.appendChild(canvas);
+  }
   function showFrame(blob) {
-    if (!image) {
-      image = document.createElement("img");
-      image.alt = "Live Chr0m1um VM desktop";
-      image.draggable = false;
-      Object.assign(image.style, {
-        width: "100%", height: "100%", position: "absolute", inset: "0",
-        objectFit: "contain", background: "#05080e", userSelect: "none",
-        pointerEvents: "none", WebkitUserDrag: "none"
-      });
-      viewport.appendChild(image);
-    }
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(blob);
-    image.src = objectUrl;
-    image.onload = () => {
-      frameSize.width = image.naturalWidth;
-      frameSize.height = image.naturalHeight;
-      setDisplay(frameSize.width + " × " + frameSize.height);
-      if (placeholder) placeholder.hidden = true;
-      lastFrameAt = Date.now();
-      retryCount = 0;
-      setStatus("Live");
-      setRuntimeBridge("Live");
-      if (!frameWatchdog) {
-        frameWatchdog = setInterval(() => {
-          if (paired && lastFrameAt && Date.now() - lastFrameAt > 30000 && status.textContent === "Live") {
-            setStatus("Connected · stream paused");
-            setRuntimeBridge("Connected · stream paused");
+    // Keep only the newest waiting frame; never build an unbounded decode queue.
+    pendingFrame = blob;
+    if (decodingFrame) return;
+    decodingFrame = true;
+    (async () => {
+      try {
+        while (pendingFrame) {
+          const nextBlob = pendingFrame;
+          pendingFrame = null;
+          let bitmap;
+          try {
+            bitmap = await createImageBitmap(nextBlob);
+            if (pendingFrame) continue;
+            ensureCanvas();
+            if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+              canvas.width = bitmap.width;
+              canvas.height = bitmap.height;
+            }
+            frameSize.width = bitmap.width;
+            frameSize.height = bitmap.height;
+            canvasContext.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            setDisplay(frameSize.width + " × " + frameSize.height);
+            if (placeholder) placeholder.hidden = true;
+            lastFrameAt = Date.now();
+            retryCount = 0;
+            setStatus("Live");
+            setRuntimeBridge("Live");
+            if (!frameWatchdog) {
+              frameWatchdog = setInterval(() => {
+                if (paired && lastFrameAt && Date.now() - lastFrameAt > 30000 && status.textContent === "Live") {
+                  setStatus("Connected · stream paused");
+                  setRuntimeBridge("Connected · stream paused");
+                }
+              }, 5000);
+            }
+          } finally {
+            if (bitmap) bitmap.close();
           }
-        }, 5000);
+        }
+      } catch (error) {
+        console.warn("Could not decode remote desktop frame:", error);
+      } finally {
+        decodingFrame = false;
+        // A frame may have arrived between the final loop check and this reset.
+        if (pendingFrame) showFrame(pendingFrame);
       }
-    };
+    })();
   }
   function getNormalizedPoint(event) {
-    if (!image || !frameSize.width || !frameSize.height) return null;
-    const rect = image.getBoundingClientRect();
+    if (!canvas || !frameSize.width || !frameSize.height) return null;
+    const rect = canvas.getBoundingClientRect();
     const scale = Math.min(rect.width / frameSize.width, rect.height / frameSize.height);
     const renderedWidth = frameSize.width * scale;
     const renderedHeight = frameSize.height * scale;
@@ -208,10 +237,11 @@
         disconnectButton.disabled = true;
         setStatus("Disconnected");
         setRuntimeBridge("Disconnected");
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        objectUrl = "";
-        if (image) image.remove();
-        image = null;
+        pendingFrame = null;
+        if (canvas) canvas.remove();
+        canvas = null;
+        canvasContext = null;
+        frameSize = {width: 0, height: 0};
         if (placeholder) placeholder.hidden = false;
         setDisplay("Waiting for VM agent");
       } else {
@@ -284,10 +314,11 @@
     disconnectButton.disabled = true;
     setStatus("Disconnected");
     setRuntimeBridge("Disconnected");
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = "";
-    if (image) image.remove();
-    image = null;
+    pendingFrame = null;
+    if (canvas) canvas.remove();
+    canvas = null;
+    canvasContext = null;
+    frameSize = {width: 0, height: 0};
     if (placeholder) placeholder.hidden = false;
     setDisplay("Waiting for VM agent");
     if (current && current.readyState < WebSocket.CLOSING) {
