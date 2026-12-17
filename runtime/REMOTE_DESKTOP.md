@@ -7,7 +7,8 @@ This is the active InstaBox VM remote-desktop deployment. It replaces the old Co
 - Pages panel: `chr0m1um-24-panel.plat1num.dpdns.org`
 - API Worker: `chr0m1um-vm-cc-api`
 - Durable Object class/binding: `Chr0m1umRelay` / `REMOTE_RELAY`
-- KV binding: `RUNTIME_STATUS`
+- Existing Durable Object binding: `REMOTE_RELAY` (session relay plus one named agent-queue object)
+- Existing KV binding: `RUNTIME_STATUS` (retained for compatibility; remote-session discovery no longer reads or lists KV)
 - VM service: `chr0m1um-agent.service`
 
 ## Required configuration
@@ -25,7 +26,7 @@ Never put secret values in GitHub, browser JavaScript, issue comments, screensho
 1. Review and merge the Pages/Worker source PR.
 2. Wait for the existing Cloudflare Pages GitHub integration to finish deploying the panel.
 3. Deploy `worker/worker.js` separately to the **existing** `chr0m1um-vm-cc-api` Worker. Preserve all current secrets and bindings; do not create a replacement Worker or namespace.
-4. Update the VM agent using the safe procedure below.
+4. Update the VM agent using the safe procedure below. The new agent waits on the pushed session-event WebSocket, so deploy the Worker first.
 5. Run the end-to-end checklist in [MAINTENANCE.md](MAINTENANCE.md).
 
 Merging GitHub code does not deploy the Worker or update the Python file already running on the VM.
@@ -56,12 +57,13 @@ journalctl --user -u chr0m1um-agent.service -n 80 --no-pager
 
 Expected log flow for a successful connection:
 
-1. Agent starts and polls for a pending session.
-2. `Runtime socket opened` appears with a short session prefix.
-3. `Panel paired` appears only after the relay confirms the panel peer.
-4. Desktop frames begin streaming.
+1. Agent starts and opens one authenticated WebSocket to `/api/remote/agent-queue`.
+2. The Durable Object pushes `session_available` when a panel opens; the agent does not poll KV or call `/api/vm/remote/next`.
+3. `Runtime socket opened` appears with a short session prefix.
+4. `Panel paired` appears only after the relay confirms the panel peer.
+5. Desktop frames begin streaming.
 
-If pairing does not complete within 20 seconds, the agent abandons that attempt and returns to session discovery. A transient runtime socket failure leaves the pending session available for retry until its five-minute KV expiry.
+The queue is stored in Durable Object storage. It is acknowledged only after the session relay accepts the runtime socket. If the runtime socket drops while the panel remains open, the relay requeues the session and notifies the agent. If the agent queue WebSocket disconnects before a session is acknowledged, the pending entry remains available when it reconnects. Queue entries older than five minutes are discarded. The existing `RUNTIME_STATUS` KV binding remains configured, but this session-discovery path no longer calls KV `list`, `get`, `put`, or `delete`.
 
 ## Connection-state meanings
 
@@ -81,7 +83,7 @@ A panel WebSocket HTTP 101 response alone is not a Connected state.
 ## Security behavior
 
 - Only the panel role may present a signed short-lived ticket.
-- Only the VM agent may connect as the runtime role, using `VM_AGENT_TOKEN`.
+- Only the VM agent may connect to the pushed session queue and the runtime relay, using `VM_AGENT_TOKEN`.
 - The Durable Object relays only between peers with the same session ID.
 - Text input is constrained by the VM agent's event allowlist; frames and messages are size-limited.
 - No shell, arbitrary code, file browsing, or VM deletion route is provided.

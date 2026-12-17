@@ -17,7 +17,6 @@ import time
 from pathlib import Path
 
 import pyautogui
-import requests
 import websockets
 from PIL import Image
 import mss
@@ -27,7 +26,6 @@ TOKEN_FILE = Path(os.environ.get("CHR0M1UM_AGENT_TOKEN_FILE", "/data/Chr0m1um/co
 FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "8")), 15))
 JPEG_QUALITY = max(35, min(int(os.environ.get("CHR0M1UM_JPEG_QUALITY", "65")), 85))
 MAX_FRAME_BYTES = 1_500_000
-POLL_SECONDS = 2.0
 PAIRING_TIMEOUT_SECONDS = 20.0
 pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0
@@ -48,13 +46,33 @@ def auth_headers(token: str) -> dict[str, str]:
     return {"Authorization": "Bearer " + token, "Accept": "application/json"}
 
 
-def discover_session(token: str) -> str | None:
-    response = requests.get(API_BASE + "/api/vm/remote/next", headers=auth_headers(token), timeout=15)
-    response.raise_for_status()
-    data = response.json()
-    if not data.get("ok"):
-        raise RuntimeError(data.get("error", "session discovery failed"))
-    return data.get("session_id") if not data.get("pending") else None
+async def discover_session(token: str) -> str:
+    """Wait for the Worker/DO queue to push a session; no timed KV polling."""
+    socket_url = API_BASE.replace("https://", "wss://").replace("http://", "ws://")
+    socket_url += "/api/remote/agent-queue"
+    async with websockets.connect(
+        socket_url,
+        additional_headers=auth_headers(token),
+        max_size=64 * 1024,
+        ping_interval=20,
+        ping_timeout=20,
+        close_timeout=5,
+    ) as ws:
+        print("[Chr0m1um] Connected to the session event queue; waiting for a panel.")
+        while True:
+            raw = await ws.recv()
+            if not isinstance(raw, str):
+                continue
+            try:
+                message = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if message.get("type") != "session_available":
+                continue
+            session_id = message.get("session_id")
+            if isinstance(session_id, str) and len(session_id) == 36:
+                print(f"[Chr0m1um] Received session event {session_id[:8]}.")
+                return session_id
 
 
 def screen_size() -> tuple[int, int]:
@@ -223,12 +241,9 @@ async def main() -> None:
     retry_delay = 2.0
     while True:
         try:
-            session_id = await asyncio.to_thread(discover_session, token)
-            if session_id:
-                await run_session(session_id, token)
-                retry_delay = 2.0
-            else:
-                await asyncio.sleep(POLL_SECONDS)
+            session_id = await discover_session(token)
+            await run_session(session_id, token)
+            retry_delay = 2.0
         except asyncio.CancelledError:
             raise
         except Exception as exc:
