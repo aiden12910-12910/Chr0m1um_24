@@ -8,6 +8,7 @@
   const displayStatus = $("desktop-display-state");
   const connectButton = $("desktop-connect");
   const disconnectButton = $("desktop-disconnect");
+  const fullscreenButton = $("desktop-fullscreen");
   if (!viewport || !connectButton) return;
 
   let socket = null;
@@ -295,6 +296,36 @@
   }
   connectButton.addEventListener("click", connect);
   disconnectButton.addEventListener("click", disconnect);
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === viewport) {
+        await document.exitFullscreen();
+      } else if (!document.fullscreenElement) {
+        await viewport.requestFullscreen();
+      }
+    } catch (error) {
+      console.warn("Fullscreen request was denied:", error);
+    }
+  }
+  function syncFullscreenButton() {
+    const active = document.fullscreenElement === viewport;
+    if (!fullscreenButton) return;
+    fullscreenButton.textContent = active ? "⛶ Exit fullscreen" : "⛶ Fullscreen";
+    fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+    fullscreenButton.setAttribute("aria-pressed", String(active));
+  }
+  if (fullscreenButton) {
+    fullscreenButton.addEventListener("pointerdown", event => event.stopPropagation());
+    fullscreenButton.addEventListener("pointerup", event => event.stopPropagation());
+    fullscreenButton.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleFullscreen();
+    });
+  }
+  document.addEventListener("fullscreenchange", syncFullscreenButton);
+  document.addEventListener("fullscreenerror", syncFullscreenButton);
 
   // Keep browser-native image/text dragging from stealing remote pointer gestures.
   viewport.style.touchAction = "none";
