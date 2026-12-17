@@ -249,10 +249,8 @@ export class Chr0m1umRelay {
   }
   server.serializeAttachment({ sessionId: sid, role });
   this.ctx.acceptWebSocket(server, [role]);
-  if (role === "runtime") {
-   // Acknowledge only after the runtime WebSocket has been accepted by its session DO.
-   try { await queueAction(this.env, "ack", sid); } catch {}
-  }
+  // Do not acknowledge the queued session merely because the runtime socket
+  // was accepted. The queue entry must survive until both peers are present.
   const otherRole = role === "panel" ? "runtime" : "panel";
   const peers = this.ctx.getWebSockets(otherRole).filter(socket => {
    const attachment = socket.deserializeAttachment();
@@ -261,6 +259,16 @@ export class Chr0m1umRelay {
   const sendJson = (socket, data) => {
    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
   };
+  if (peers.length > 0) {
+   // Acknowledge only after this session DO has confirmed the opposite peer
+   // is already open. This handles either panel-first or runtime-first arrival.
+   try {
+    const acknowledged = await queueAction(this.env, "ack", sid);
+    if (!acknowledged.ok) console.error("[Chr0m1um] Failed to acknowledge paired session", sid.slice(0, 8), acknowledged.status);
+   } catch (error) {
+    console.error("[Chr0m1um] Failed to acknowledge paired session", sid.slice(0, 8), error);
+   }
+  }
   sendJson(server, { type: "relay_connected", role, paired: peers.length > 0 });
   for (const peer of peers) {
    sendJson(server, { type: "peer_connected", role: otherRole });

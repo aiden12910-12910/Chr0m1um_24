@@ -63,7 +63,7 @@ Expected log flow for a successful connection:
 4. `Panel paired` appears only after the relay confirms the panel peer.
 5. Desktop frames begin streaming.
 
-The queue is stored in Durable Object storage. It is acknowledged only after the session relay accepts the runtime socket. If the runtime socket drops while the panel remains open, the relay requeues the session and notifies the agent. If the agent queue WebSocket disconnects before a session is acknowledged, the pending entry remains available when it reconnects. Queue entries older than five minutes are discarded. The existing `RUNTIME_STATUS` KV binding remains configured, but this session-discovery path no longer calls KV `list`, `get`, `put`, or `delete`.
+The queue is stored in Durable Object storage. A session is acknowledged only after its session Durable Object confirms that both the panel and runtime WebSockets are open; accepting the runtime socket alone does not acknowledge it. If the runtime socket drops while the panel remains open, the relay requeues the session and notifies the agent. If the agent abandons an unpaired session or its queue WebSocket disconnects before pairing, the pending entry remains available when it reconnects, so the same session can be retried. Queue entries older than five minutes are discarded. The existing `RUNTIME_STATUS` KV binding remains configured, but this session-discovery path no longer calls KV `list`, `get`, `put`, or `delete`.
 
 ## Connection-state meanings
 
