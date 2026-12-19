@@ -97,8 +97,7 @@ async function refreshSession(){
 refreshSession();
 async function refreshApiStatus(){
  const indicator=document.getElementById('api-indicator');
- const backend=document.getElementById('backend-state');
- const summary=document.getElementById('connection-summary');
+ const summary=document.getElementById('system-updated');
  try{
    const response=await fetch(API_BASE+'/api/status',{method:'GET',cache:'no-store'});
    if(!response.ok) throw new Error('HTTP '+response.status);
