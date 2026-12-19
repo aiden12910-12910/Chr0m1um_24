@@ -137,24 +137,27 @@
   }
   function scheduleReconnect(reason) {
     if (manuallyDisconnected) return;
-    if (Date.now() >= ticketExpiresAt - 5000) {
-      manuallyDisconnected = true;
-      if (frameWatchdog) clearInterval(frameWatchdog);
-      frameWatchdog = null;
-      setStatus("Session expired · verify again to reconnect");
-      setRuntimeBridge("Verification required");
-      connectButton.disabled = false;
-      disconnectButton.disabled = true;
-      ticket = "";
-      sessionId = "";
-      return;
-    }
     const delay = Math.min(15000, 1000 * Math.pow(2, retryCount++));
     setStatus("Reconnecting · " + Math.ceil(delay / 1000) + "s");
     setRuntimeBridge("Reconnecting");
     if (reason) console.warn("Chr0m1um remote desktop reconnecting:", reason);
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(openSocket, delay);
+    retryTimer = setTimeout(async () => {
+      if (manuallyDisconnected) return;
+      try {
+        if (!ticket || Date.now() >= ticketExpiresAt - 30000) {
+          setStatus("Refreshing session authorization");
+          const issued = await issueTicket();
+          ticket = issued.ticket;
+          await requireRunningVm();
+        }
+        openSocket();
+      } catch (error) {
+        setStatus("Reconnect failed · retrying");
+        setRuntimeBridge("Authorization or VM check failed");
+        scheduleReconnect(error.message);
+      }
+    }, delay);
   }
   function openSocket() {
     if (manuallyDisconnected || !ticket || !sessionId) return;
@@ -264,6 +267,7 @@
     }
     const machine = data.machine || data.result || data;
     const rawState = String(machine.status || machine.state || "").trim().toLowerCase();
+    const vmState = $("sys-vm"); if (vmState) vmState.textContent = rawState ? rawState[0].toUpperCase() + rawState.slice(1) : "Unknown";
     if (["running", "started", "active"].includes(rawState)) return;
     if (["starting", "booting", "provisioning"].includes(rawState)) {
       throw new Error("VM is starting. Wait until it is running, then connect again.");
