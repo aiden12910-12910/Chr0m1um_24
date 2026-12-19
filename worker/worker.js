@@ -109,6 +109,8 @@ export default {
    }
    const now = new Date();
    const date = now.toISOString().slice(0, 10);
+   // All account usage cards share the current UTC day: 00:00 through query time.
+   const windowStart = date + "T00:00:00.000Z";
    const query = async (selection) => {
     const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
      method: "POST",
@@ -122,10 +124,10 @@ export default {
     return payload.data?.viewer?.accounts?.[0] || {};
    };
    const results = await Promise.allSettled([
-    query(`workersInvocationsAdaptive(filter: { scriptName: "chr0m1um-vm-cc-api", date_geq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
-    query(`kvOperationsAdaptiveGroups(filter: { namespaceId: "3db6e9011af24306a1f3a59e4263f181", date_geq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
-    query(`durableObjectsInvocationsAdaptiveGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}" }, limit: 10000) { sum { requests } }`),
-    query(`durableObjectsPeriodicGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
+    query(`workersInvocationsAdaptive(filter: { scriptName: "chr0m1um-vm-cc-api", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
+    query(`kvOperationsAdaptiveGroups(filter: { namespaceId: "3db6e9011af24306a1f3a59e4263f181", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
+    query(`durableObjectsInvocationsAdaptiveGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests } }`),
+    query(`durableObjectsPeriodicGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
    ]);
    const value = (index, key) => results[index].status === "fulfilled" ? results[index].value[key] : null;
    const workers = value(0, "workersInvocationsAdaptive")?.reduce((a, x) => ({
@@ -151,6 +153,7 @@ export default {
    } : null;
    return json({
     ok: true, source: "Cloudflare GraphQL Analytics API", date_utc: date,
+    window_start_utc: windowStart, window_end_utc: now.toISOString(),
     fetched_at: now.toISOString(),
     workers: { data: workers, available: results[0].status === "fulfilled" },
     kv: { data: kv, available: results[1].status === "fulfilled" },

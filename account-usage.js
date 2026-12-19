@@ -38,7 +38,7 @@
       $("usage-do-duration").textContent = durable ? "Duration " + number(durable.periodic.duration.toFixed(2)) + " GB-s · CPU " + number((durable.periodic.cpuTime / 1000).toFixed(1)) + " ms · WS messages " + number(durable.periodic.inboundMessages + durable.periodic.outboundMessages) : "Durable Objects analytics unavailable";
       $("usage-plan").textContent = "Plan: Workers Free · account plan confirmed";
       $("usage-quota-note").textContent = "Quota ceilings: not provided by Analytics API; no guessed remaining balance.";
-      $("usage-state").textContent = (data.partial ? "Some datasets unavailable · " : "All available datasets loaded · ") + "UTC " + data.date_utc + " · Updated " + new Date(data.fetched_at).toLocaleTimeString();
+      $("usage-state").textContent = (data.partial ? "Some datasets unavailable · " : "All available datasets loaded · ") + "Today 00:00 UTC → now · " + data.date_utc + " · Updated " + new Date(data.fetched_at).toLocaleTimeString();
       $("system-updated").textContent = "Updated " + new Date(data.fetched_at).toLocaleTimeString();
     } catch (error) {
       if (state) state.textContent = "Usage unavailable: " + error.message;
