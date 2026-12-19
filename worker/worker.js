@@ -97,6 +97,69 @@ export default {
    }, 200, origin);
   }
 
+  // Read-only Cloudflare account analytics. The API token stays in Worker Secrets.
+  if (url.pathname === "/api/account/usage" && request.method === "GET") {
+   const ticket = await validTicket(request, env);
+   if (!ticket) return json({ ok: false, error: "authentication_required" }, 401, origin);
+   if (!env.CLOUDFLARE_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) {
+    return json({ ok: false, error: "cloudflare_analytics_not_configured" }, 503, origin);
+   }
+   if (!/^[a-f0-9]{32}$/i.test(env.CLOUDFLARE_ACCOUNT_ID)) {
+    return json({ ok: false, error: "invalid_cloudflare_account_id" }, 503, origin);
+   }
+   const now = new Date();
+   const date = now.toISOString().slice(0, 10);
+   const query = async (selection) => {
+    const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+     method: "POST",
+     headers: { "Authorization": "Bearer " + env.CLOUDFLARE_API_TOKEN, "Content-Type": "application/json" },
+     body: JSON.stringify({ query: `query AccountUsage {
+      viewer { accounts(filter: { accountTag: "${env.CLOUDFLARE_ACCOUNT_ID}" }) { ${selection} } }
+     }` })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.errors?.length) throw new Error("analytics_query_failed");
+    return payload.data?.viewer?.accounts?.[0] || {};
+   };
+   const results = await Promise.allSettled([
+    query(`workersInvocationsAdaptive(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
+    query(`kvOperationsAdaptiveGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
+    query(`durableObjectsInvocationsAdaptiveGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests } }`),
+    query(`durableObjectsPeriodicGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
+   ]);
+   const value = (index, key) => results[index].status === "fulfilled" ? results[index].value[key] : null;
+   const workers = value(0, "workersInvocationsAdaptive")?.reduce((a, x) => ({
+    requests: a.requests + Number(x.sum?.requests || 0),
+    cpuTimeUs: a.cpuTimeUs + Number(x.sum?.cpuTimeUs || 0),
+    duration: a.duration + Number(x.sum?.duration || 0)
+   }), { requests: 0, cpuTimeUs: 0, duration: 0 }) || null;
+   const kvGroups = value(1, "kvOperationsAdaptiveGroups");
+   const kv = kvGroups ? kvGroups.reduce((a, x) => {
+    const key = String(x.dimensions?.actionType || "").toLowerCase();
+    a[key] = (a[key] || 0) + Number(x.sum?.requests || 0);
+    return a;
+   }, {}) : null;
+   const doRequests = value(2, "durableObjectsInvocationsAdaptiveGroups");
+   const durableObjects = doRequests ? {
+    requests: doRequests.reduce((n, x) => n + Number(x.sum?.requests || 0), 0),
+    periodic: (value(3, "durableObjectsPeriodicGroups") || []).reduce((a, x) => ({
+     cpuTime: a.cpuTime + Number(x.sum?.cpuTime || 0),
+     duration: a.duration + Number(x.sum?.duration || 0),
+     inboundMessages: a.inboundMessages + Number(x.sum?.inboundWebsocketMsgCount || 0),
+     outboundMessages: a.outboundMessages + Number(x.sum?.outboundWebsocketMsgCount || 0)
+    }), { cpuTime: 0, duration: 0, inboundMessages: 0, outboundMessages: 0 })
+   } : null;
+   return json({
+    ok: true, source: "Cloudflare GraphQL Analytics API", date_utc: date,
+    fetched_at: now.toISOString(),
+    workers: { data: workers, available: results[0].status === "fulfilled" },
+    kv: { data: kv, available: results[1].status === "fulfilled" },
+    durable_objects: { data: durableObjects, available: results[2].status === "fulfilled" && results[3].status === "fulfilled" },
+    quota: { available: false, reason: "Analytics API reports usage, not plan quota ceilings." },
+    partial: results.some(x => x.status === "rejected")
+   }, 200, origin);
+  }
+
   if (url.pathname === "/api/turnstile/verify" && request.method === "POST") {
    let body; try { body = await request.json(); } catch { return json({ ok: false, error: "invalid_json" }, 400, origin); }
    if (!body.token || typeof body.token !== "string" || body.token.length > 4096) return json({ ok: false, error: "missing_token" }, 400, origin);
