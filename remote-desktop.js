@@ -29,11 +29,11 @@
   let frameWatchdog = null;
   let lastFrameAt = 0;
 
-  function setStatus(value) { status.textContent = value; }
+  function setStatus(value) { status.textContent = value; const item = $("sys-desktop"); if (item) item.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
   function setRuntimeBridge(value) {
     const bridge = $("runtime-bridge-state");
-    if (bridge) bridge.textContent = value;
+    if (bridge) bridge.textContent = value; const item = $("sys-agent"); if (item) item.textContent = value;
   }
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
@@ -137,24 +137,27 @@
   }
   function scheduleReconnect(reason) {
     if (manuallyDisconnected) return;
-    if (Date.now() >= ticketExpiresAt - 5000) {
-      manuallyDisconnected = true;
-      if (frameWatchdog) clearInterval(frameWatchdog);
-      frameWatchdog = null;
-      setStatus("Session expired · verify again to reconnect");
-      setRuntimeBridge("Verification required");
-      connectButton.disabled = false;
-      disconnectButton.disabled = true;
-      ticket = "";
-      sessionId = "";
-      return;
-    }
     const delay = Math.min(15000, 1000 * Math.pow(2, retryCount++));
     setStatus("Reconnecting · " + Math.ceil(delay / 1000) + "s");
     setRuntimeBridge("Reconnecting");
     if (reason) console.warn("Chr0m1um remote desktop reconnecting:", reason);
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(openSocket, delay);
+    retryTimer = setTimeout(async () => {
+      if (manuallyDisconnected) return;
+      try {
+        if (!ticket || Date.now() >= ticketExpiresAt - 30000) {
+          setStatus("Refreshing session authorization");
+          const issued = await issueTicket();
+          ticket = issued.ticket;
+          await requireRunningVm();
+        }
+        openSocket();
+      } catch (error) {
+        setStatus("Reconnect failed · retrying");
+        setRuntimeBridge("Authorization or VM check failed");
+        scheduleReconnect(error.message);
+      }
+    }, delay);
   }
   function openSocket() {
     if (manuallyDisconnected || !ticket || !sessionId) return;
@@ -179,13 +182,11 @@
       return;
     }
     handshakeTimer = setTimeout(() => {
-      if (current.readyState === WebSocket.OPEN && !paired) {
-        setStatus("Handshaking · still waiting for VM");
-        setRuntimeBridge("Waiting for VM agent");
-      } else if (current.readyState === WebSocket.CONNECTING) {
-        try { current.close(4000, "Connection timeout"); } catch {}
-      }
-    }, 15000);
+      if (socket !== current || paired) return;
+      setStatus("Handshake timeout · reconnecting");
+      setRuntimeBridge("No VM peer response · recovering session");
+      try { current.close(4000, "Peer handshake timeout"); } catch {}
+    }, 20000);
     current.addEventListener("open", () => {
       if (socket !== current) return;
       connectButton.disabled = true;
@@ -266,6 +267,7 @@
     }
     const machine = data.machine || data.result || data;
     const rawState = String(machine.status || machine.state || "").trim().toLowerCase();
+    const vmState = $("sys-vm"); if (vmState) vmState.textContent = rawState ? rawState[0].toUpperCase() + rawState.slice(1) : "Unknown";
     if (["running", "started", "active"].includes(rawState)) return;
     if (["starting", "booting", "provisioning"].includes(rawState)) {
       throw new Error("VM is starting. Wait until it is running, then connect again.");

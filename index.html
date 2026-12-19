@@ -12,29 +12,35 @@
 
 <main class="main">
   <header class="top"><div><div class="eyebrow">Workspace / Overview</div><h1 id="page-title">Dashboard</h1></div><div class="top-right"><div class="pill" id="api-indicator">● &nbsp; API checking · v0.1.0</div><button class="auth-button" id="auth-button" type="button">Sign in with GitHub</button><div class="avatar" id="user-avatar" title="Not signed in">?</div></div></header>
-  <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your Chr0m1um VM control panel. Manage the machine and connect to its remote desktop.</p></div><div class="tag">● &nbsp; Setup required</div></section>
-  <div class="section-head"><h3>Connection overview</h3><span id="connection-summary">Checking API connection…</span></div>
-  <section class="grid" aria-label="Connection status cards">
-    <article class="card"><div class="card-top">Backend API <span class="card-icon">⌂</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Cloudflare Worker health endpoint</p></article>
-    <article class="card"><div class="card-top">Authentication <span class="card-icon">♙</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>GitHub OAuth is not connected</p></article>
-    <article class="card"><div class="card-top">Cloudflare <span class="card-icon">◈</span></div><div class="status"><i class="dot"></i><b>Not configured</b></div><p>Turnstile verification is pending</p></article>
-    <article class="card"><div class="card-top">InstaBox VM <span class="card-icon">▤</span></div><div class="status"><i class="dot"></i><b>Managed below</b></div><p>Machine lifecycle is managed in VM control</p></article>
-    <article class="card"><div class="card-top">Chromium <span class="card-icon">◎</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Browser process not detected</p></article>
-    <article class="card"><div class="card-top">GPU <span class="card-icon">▦</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Hardware telemetry unavailable</p></article>
-    <article class="card"><div class="card-top">CPU <span class="card-icon">⌗</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Usage telemetry unavailable</p></article>
-    <article class="card"><div class="card-top">Memory <span class="card-icon">▥</span></div><div class="status"><i class="dot"></i><b>Unknown</b></div><p>Usage telemetry unavailable</p></article>
-  </section>
-  <div class="section-head"><h3>Runtime activity</h3><span>Waiting for connection</span></div>
-  <section class="wide-grid">
-    <div class="panel"><h4>Recent events</h4><div class="empty"><strong>No events yet</strong>Runtime events will appear here after a data source is connected.</div></div>
-    <div class="panel"><h4>Configuration</h4><div class="rows"><div class="row"><span>Frontend</span><b>Initialized</b></div><div class="row"><span>Backend API</span><b id="backend-state">Checking…</b></div><div class="row"><span>GitHub OAuth</span><b>Pending</b></div><div class="row"><span>Turnstile</span><b>Pending</b></div><div class="row"><span>Runtime bridge</span><b id="runtime-bridge-state">Not connected</b></div></div></div>
+  <section class="welcome"><div><h2>Welcome to Chr0m1um_24</h2><p>Your Chr0m1um VM control panel. Manage the machine and connect to its remote desktop.</p></div></section>
+  <div class="section-head"><h3>System &amp; Account Usage</h3><span id="system-updated">Waiting for telemetry…</span></div>
+  <section class="panel system-panel" aria-label="System and Cloudflare account usage">
+    <div class="status-grid">
+      <div class="status-item"><span>Backend API</span><b id="sys-api">Checking…</b></div>
+      <div class="status-item"><span>InstaBox VM</span><b id="sys-vm">Checking…</b></div>
+      <div class="status-item"><span>Runtime Agent</span><b id="sys-agent">Unknown</b></div>
+      <div class="status-item"><span>Remote Desktop</span><b id="sys-desktop">Not connected</b></div>
+      <div class="status-item"><span>Chromium</span><b id="sys-chromium">Telemetry unavailable</b></div>
+      <div class="status-item"><span>CPU</span><b id="sys-cpu">Telemetry unavailable</b></div>
+      <div class="status-item"><span>Memory</span><b id="sys-memory">Telemetry unavailable</b></div>
+      <div class="status-item"><span>GPU</span><b id="sys-gpu">Telemetry unavailable</b></div>
+    </div>
+    <div class="usage-heading"><h4>Cloudflare Account Usage</h4><button type="button" class="auth-button" id="usage-refresh">Refresh usage</button></div>
+    <div class="usage-grid">
+      <article class="usage-card"><h5>Workers</h5><div class="usage-number" id="usage-workers-requests">—</div><p>Requests today · UTC</p><div class="usage-detail" id="usage-workers-cpu">CPU time: —</div></article>
+      <article class="usage-card"><h5>Workers KV</h5><div class="usage-number" id="usage-kv-ops">—</div><p>Operations today · UTC</p><div class="usage-detail" id="usage-kv-breakdown">Reads — · Writes — · Deletes — · Lists —</div></article>
+      <article class="usage-card"><h5>Durable Objects</h5><div class="usage-number" id="usage-do-requests">—</div><p>Requests today · UTC</p><div class="usage-detail" id="usage-do-duration">Duration — · CPU —</div></article>
+    </div>
+    <div class="usage-foot">
+      <span id="usage-plan">Plan: Workers Free · account plan confirmed</span>
+      <span id="usage-quota-note">Quota ceilings are not exposed by Analytics API.</span>
+      <span id="usage-state" aria-live="polite">Usage data not loaded.</span>
+    </div>
   </section>
   <div class="section-head"><h3>VM control</h3><span>InstaBox · solar-harbor-8613</span></div>
   <section class="panel" id="vm-control-panel">
     <div class="rows">
       <div class="row"><span>Machine</span><b>solar-harbor-8613</b></div>
-      <div class="row"><span>VM state</span><b id="vm-state">Waiting for verification</b></div>
-      <div class="row"><span>Last checked</span><b id="vm-checked">—</b></div>
       <div class="row"><span>Last operation</span><b id="vm-operation">None</b></div>
     </div>
     <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px">
@@ -89,23 +95,19 @@ async function refreshSession(){
 refreshSession();
 async function refreshApiStatus(){
  const indicator=document.getElementById('api-indicator');
- const backend=document.getElementById('backend-state');
- const summary=document.getElementById('connection-summary');
+ const summary=document.getElementById('system-updated');
  try{
    const response=await fetch(API_BASE+'/api/status',{method:'GET',cache:'no-store'});
    if(!response.ok) throw new Error('HTTP '+response.status);
    const data=await response.json();
    if(!data.ok || data.api!=='online') throw new Error('Unexpected API response');
    indicator.textContent='●  API online · v'+data.version;
-   backend.textContent='Online';
-   summary.textContent='API connected · VM controls available';
-   const cards=[...document.querySelectorAll('.grid .card')];
-   const values=[['Backend API','Online'],['Authentication',data.authentication==='configured'?'Configured':'OAuth pending'],['Cloudflare',data.turnstile==='configured'?'Turnstile ready':'Not configured']];
-   cards.slice(0,values.length).forEach((card,i)=>{const b=card.querySelector('.status b');if(b)b.textContent=values[i][1];});
+   const apiState=document.getElementById('sys-api');if(apiState)apiState.textContent='Online';
+   summary.textContent='Updated '+new Date().toLocaleTimeString();
  }catch(error){
-   indicator.textContent='●  API unavailable · v0.2.0';
-   backend.textContent='Offline';
-   summary.textContent='Could not reach the Worker API';
+   indicator.textContent='●  API unavailable';
+   const apiState=document.getElementById('sys-api');if(apiState)apiState.textContent='Unavailable';
+   summary.textContent='API unavailable';
    console.error('Chr0m1um_24 API connection failed:',error);
  }
 }
@@ -113,6 +115,7 @@ refreshApiStatus();
 setInterval(refreshApiStatus,30000);
 </script>
 <script src="/vm-control.js" defer></script>
+<script src="/account-usage.js" defer></script>
 <script src="/remote-desktop.js" defer></script>
 
 </body>

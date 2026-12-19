@@ -2,7 +2,7 @@
   "use strict";
   const API = "https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev";
   const $ = id => document.getElementById(id);
-  const state = $("vm-state"), checked = $("vm-checked"), operation = $("vm-operation"), message = $("vm-message");
+  const state = $("sys-vm"), operation = $("vm-operation"), message = $("vm-message");
   if (!state) return;
   let ticket = "", ticketExpiry = 0, busy = false;
   const setMessage = value => { message.textContent = value; };
@@ -29,7 +29,7 @@
   function render(data) {
     const machine = data.machine || data.result || data;
     state.textContent = machine.status || machine.state || "Unknown";
-    checked.textContent = new Date().toLocaleTimeString();
+    
     $("vm-start").disabled = busy || ["running","starting"].includes(String(state.textContent).toLowerCase());
     $("vm-stop").disabled = busy || ["stopped","stopping"].includes(String(state.textContent).toLowerCase());
   }

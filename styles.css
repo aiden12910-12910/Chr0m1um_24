@@ -84,3 +84,21 @@ ol[style]{color:#475467!important}
 }
 .desktop-fullscreen-button:hover { background: rgba(30, 41, 59, .96); }
 #desktop-viewport:fullscreen .desktop-fullscreen-button { position: fixed; }
+
+/* Unified system and account usage panel */
+.system-panel{padding:20px}
+.status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 18px}
+.status-item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #edf0f4;font-size:12px}
+.status-item span{color:var(--muted)}
+.status-item b{color:var(--text);font-weight:650;text-align:right}
+.usage-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px}
+.usage-heading h4{margin:0;font-size:13px}
+.usage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.usage-card{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fbfcfe;min-width:0}
+.usage-card h5{font-size:12px;margin:0 0 12px;color:#596579}
+.usage-number{font-size:22px;font-weight:700;letter-spacing:-.5px;color:#1d4ed8;overflow-wrap:anywhere}
+.usage-card p{font-size:10px;color:var(--muted);margin:2px 0 10px}
+.usage-detail{font-size:10px;color:#596579;line-height:1.7;overflow-wrap:anywhere}
+.usage-foot{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;color:var(--muted);font-size:10px}
+@media(max-width:900px){.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.usage-grid{grid-template-columns:1fr}.usage-heading{align-items:flex-start;flex-direction:column}.status-grid{grid-template-columns:1fr}}
