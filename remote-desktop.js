@@ -29,11 +29,11 @@
   let frameWatchdog = null;
   let lastFrameAt = 0;
 
-  function setStatus(value) { status.textContent = value; }
+  function setStatus(value) { status.textContent = value; const item = $("sys-desktop"); if (item) item.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
   function setRuntimeBridge(value) {
     const bridge = $("runtime-bridge-state");
-    if (bridge) bridge.textContent = value;
+    if (bridge) bridge.textContent = value; const item = $("sys-agent"); if (item) item.textContent = value;
   }
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
