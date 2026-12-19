@@ -179,13 +179,11 @@
       return;
     }
     handshakeTimer = setTimeout(() => {
-      if (current.readyState === WebSocket.OPEN && !paired) {
-        setStatus("Handshaking · still waiting for VM");
-        setRuntimeBridge("Waiting for VM agent");
-      } else if (current.readyState === WebSocket.CONNECTING) {
-        try { current.close(4000, "Connection timeout"); } catch {}
-      }
-    }, 15000);
+      if (socket !== current || paired) return;
+      setStatus("Handshake timeout · reconnecting");
+      setRuntimeBridge("No VM peer response · recovering session");
+      try { current.close(4000, "Peer handshake timeout"); } catch {}
+    }, 20000);
     current.addEventListener("open", () => {
       if (socket !== current) return;
       connectButton.disabled = true;
