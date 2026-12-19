@@ -122,10 +122,10 @@ export default {
     return payload.data?.viewer?.accounts?.[0] || {};
    };
    const results = await Promise.allSettled([
-    query(`workersInvocationsAdaptive(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
-    query(`kvOperationsAdaptiveGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
-    query(`durableObjectsInvocationsAdaptiveGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { requests } }`),
-    query(`durableObjectsPeriodicGroups(filter: { date_geq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
+    query(`workersInvocationsAdaptive(filter: { scriptName: "chr0m1um-vm-cc-api", date_geq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
+    query(`kvOperationsAdaptiveGroups(filter: { namespaceId: "3db6e9011af24306a1f3a59e4263f181", date_geq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
+    query(`durableObjectsInvocationsAdaptiveGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}" }, limit: 10000) { sum { requests } }`),
+    query(`durableObjectsPeriodicGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
    ]);
    const value = (index, key) => results[index].status === "fulfilled" ? results[index].value[key] : null;
    const workers = value(0, "workersInvocationsAdaptive")?.reduce((a, x) => ({
