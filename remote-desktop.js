@@ -186,7 +186,7 @@
       setStatus("Handshake timeout · reconnecting");
       setRuntimeBridge("No VM peer response · recovering session");
       try { current.close(4000, "Peer handshake timeout"); } catch {}
-    }, 20000);
+    }, 35000);
     current.addEventListener("open", () => {
       if (socket !== current) return;
       connectButton.disabled = true;
@@ -246,7 +246,7 @@
         if (placeholder) placeholder.hidden = false;
         setDisplay("Waiting for VM agent");
       } else {
-        scheduleReconnect("WebSocket closed (" + event.code + ")");
+        scheduleReconnect("WebSocket closed (" + event.code + ", clean=" + event.wasClean + ", reason=" + event.reason + ")");
       }
     });
     current.addEventListener("error", () => {
