@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-import pyautogui
+pyautogui = None  # Initialized only after the graphical display is ready.
 import websockets
 from PIL import Image
 import mss
@@ -77,10 +77,32 @@ async def discover_session(token: str) -> str:
                 return session_id
 
 
+def wait_for_x11(timeout: float = 180.0) -> tuple[int, int]:
+    """Wait until the active X11 display accepts real image capture requests."""
+    global pyautogui
+    deadline = time.monotonic() + timeout
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            with mss.MSS(backend="xgetimage") as capture:
+                monitor = capture.monitors[0]
+                shot = capture.grab(monitor)
+                width, height = int(shot.width), int(shot.height)
+            if pyautogui is None:
+                import pyautogui as desktop_input
+                desktop_input.FAILSAFE = True
+                desktop_input.PAUSE = 0
+                pyautogui = desktop_input
+            print(f"[Chr0m1um] X11 display ready; capture initialized at {width}x{height}.")
+            return width, height
+        except Exception as exc:
+            last_error = exc
+            time.sleep(2.0)
+    raise RuntimeError(f"X11 display did not become capture-ready within {timeout:.0f}s: {last_error}")
+
+
 def screen_size() -> tuple[int, int]:
-    with mss.MSS(backend="xgetimage") as capture:
-        monitor = capture.monitors[0]
-        return int(monitor["width"]), int(monitor["height"])
+    return wait_for_x11()
 
 
 def capture_jpeg(capture) -> bytes:
@@ -156,7 +178,7 @@ def handle_input(message: dict, width: int, height: int) -> None:
 async def run_session(session_id: str, token: str) -> None:
     socket_url = API_BASE.replace("https://", "wss://").replace("http://", "ws://")
     socket_url += "/api/remote/socket?role=runtime&session_id=" + session_id
-    width, height = screen_size()
+    width, height = wait_for_x11()
     headers = auth_headers(token)
     async with websockets.connect(
         socket_url, additional_headers=headers, max_size=2 * 1024 * 1024,
@@ -179,11 +201,11 @@ async def run_session(session_id: str, token: str) -> None:
             }))
             print(f"[Chr0m1um] Panel paired for session {session_id[:8]}; streaming desktop.")
 
+        capture = mss.MSS(backend="xgetimage")
         try:
-            with mss.MSS(backend="xgetimage") as capture:
-                frame_interval = 1.0 / FPS
-                next_frame = time.monotonic()
-                while True:
+            frame_interval = 1.0 / FPS
+            next_frame = time.monotonic()
+            while True:
                     receive_timeout = 0.5 if not paired else 0.01
                     try:
                         raw = await asyncio.wait_for(ws.recv(), timeout=receive_timeout)
@@ -222,12 +244,37 @@ async def run_session(session_id: str, token: str) -> None:
                             return
 
                     now = time.monotonic()
-                    if paired and now >= next_frame:
+                if paired and now >= next_frame:
+                    try:
                         frame = capture_jpeg(capture)
                         if len(frame) <= MAX_FRAME_BYTES:
                             await ws.send(frame)
                         next_frame = now + frame_interval
+                    except Exception as exc:
+                        print(
+                            f"[Chr0m1um] X11 capture failed ({type(exc).__name__}: {exc}); "
+                            "rebuilding capture connection.",
+                            file=sys.stderr
+                        )
+                        try:
+                            capture.close()
+                        except Exception:
+                            pass
+                        capture = None
+                        await asyncio.sleep(1.0)
+                        width, height = await asyncio.to_thread(wait_for_x11, 60.0)
+                        capture = mss.MSS(backend="xgetimage")
+                        await ws.send(json.dumps({
+                            "type": "agent_hello", "width": width, "height": height
+                        }))
+                        print("[Chr0m1um] X11 capture recovered; continuing the current relay session.")
+                        next_frame = time.monotonic()
         finally:
+            if capture is not None:
+                try:
+                    capture.close()
+                except Exception:
+                    pass
             for key in tuple(PRESSED_KEYS):
                 try: pyautogui.keyUp(key)
                 except Exception: pass
