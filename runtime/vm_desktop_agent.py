@@ -23,10 +23,10 @@ import mss
 
 API_BASE = os.environ.get("CHR0M1UM_API_BASE", "https://chr0m1um-vm-cc-api.aidenliu2026.workers.dev").rstrip("/")
 TOKEN_FILE = Path(os.environ.get("CHR0M1UM_AGENT_TOKEN_FILE", "/data/Chr0m1um/config/vm-agent-token"))
-FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "8")), 15))
+FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "12")), 15))
 JPEG_QUALITY = max(35, min(int(os.environ.get("CHR0M1UM_JPEG_QUALITY", "65")), 85))
 MAX_FRAME_BYTES = 1_500_000
-PAIRING_TIMEOUT_SECONDS = 20.0
+PAIRING_TIMEOUT_SECONDS = 35.0
 pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0
 PRESSED_KEYS: set[str] = set()
@@ -55,8 +55,10 @@ async def discover_session(token: str) -> str:
         additional_headers=auth_headers(token),
         max_size=64 * 1024,
         ping_interval=20,
-        ping_timeout=20,
+        ping_timeout=45,
         close_timeout=5,
+        compression=None,
+        open_timeout=20,
     ) as ws:
         print("[Chr0m1um] Connected to the session event queue; waiting for a panel.")
         while True:
@@ -86,7 +88,7 @@ def capture_jpeg(capture) -> bytes:
     shot = capture.grab(monitor)
     image = Image.frombytes("RGB", shot.size, shot.rgb)
     output = io.BytesIO()
-    image.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+    image.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=False)
     return output.getvalue()
 
 
@@ -158,7 +160,7 @@ async def run_session(session_id: str, token: str) -> None:
     headers = auth_headers(token)
     async with websockets.connect(
         socket_url, additional_headers=headers, max_size=2 * 1024 * 1024,
-        ping_interval=20, ping_timeout=20, close_timeout=5
+        ping_interval=20, ping_timeout=45, close_timeout=5, compression=None, open_timeout=20
     ) as ws:
         paired = False
         pairing_deadline = time.monotonic() + PAIRING_TIMEOUT_SECONDS
