@@ -224,7 +224,7 @@ export default {
    const ticket=await validTicket(request,env);
    if(!ticket)return json({ok:false,error:"authentication_required"},401,origin);
    if(!env.INSTABOX_API_KEY)return json({ok:false,error:"instabox_not_configured"},503,origin);
-   const machineId="m_agrhxezbh7lu4ehwgjr5ubadcm";
+   const machineId="m_agrjmaj5q5xop4v2nbkjm5cczy";
    const callInstaBox=async(path,method="GET")=>{
     const headers={"Authorization":"Bearer "+env.INSTABOX_API_KEY,"Accept":"application/json"};
     const options={method,headers};
