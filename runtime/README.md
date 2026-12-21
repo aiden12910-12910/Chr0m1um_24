@@ -23,7 +23,9 @@ systemctl --user status chr0m1um-agent.service --no-pager
 journalctl --user -u chr0m1um-agent.service -n 80 --no-pager
 ```
 
-The agent must run inside the active graphical session and have access to its X11 display. A running systemd service alone does not prove that the panel is paired; the panel reports Connected only after the Durable Object confirms both WebSocket peers.
+The agent must run inside the active graphical session and have access to its X11 display. Startup waits for a real X11 capture before importing PyAutoGUI. During streaming, a capture exception closes and rebuilds the MSS/X11 capture connection while retaining the current relay WebSocket session when recovery succeeds. A running systemd service alone does not prove that the panel is paired; the panel reports Connected only after the Durable Object confirms both WebSocket peers.
+
+The reference user unit is [systemd/chr0m1um-agent.service](systemd/chr0m1um-agent.service). It waits for the X11 socket, while the Python agent performs the stronger capture-readiness check.
 
 ## Historical Colab files
 
