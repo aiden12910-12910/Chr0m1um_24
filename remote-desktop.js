@@ -413,9 +413,17 @@
     for (const button of ["left","middle","right"]) send({type:"pointer_button",action:"up",button});
   });
   viewport.addEventListener("contextmenu", event => event.preventDefault());
+  // Amplify browser wheel deltas before the VM agent converts them to desktop scroll steps.
+  // Normalize line/page wheel modes so sensitivity remains predictable.
+  const WHEEL_SENSITIVITY = 4;
   viewport.addEventListener("wheel", event => {
     event.preventDefault();
-    send({type:"scroll",dx:event.deltaX,dy:event.deltaY});
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    send({
+      type:"scroll",
+      dx:event.deltaX * unit * WHEEL_SENSITIVITY,
+      dy:event.deltaY * unit * WHEEL_SENSITIVITY
+    });
   }, {passive:false});
   const keyNames = {
     " ":"space","Escape":"escape","Enter":"enter","Tab":"tab","Backspace":"backspace",
