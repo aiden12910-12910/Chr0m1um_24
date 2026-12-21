@@ -27,9 +27,9 @@
     </div>
     <div class="usage-heading"><h4>Cloudflare Account Usage</h4><button type="button" class="auth-button" id="usage-refresh">Refresh usage</button></div>
     <div class="usage-grid">
-      <article class="usage-card"><h5>Workers</h5><div class="usage-number" id="usage-workers-requests">—</div><p>Requests today · UTC</p><div class="usage-detail" id="usage-workers-cpu">CPU time: —</div></article>
-      <article class="usage-card"><h5>Workers KV</h5><div class="usage-number" id="usage-kv-ops">—</div><p>Operations today · UTC</p><div class="usage-detail" id="usage-kv-breakdown">Reads — · Writes — · Deletes — · Lists —</div></article>
-      <article class="usage-card"><h5>Durable Objects</h5><div class="usage-number" id="usage-do-requests">—</div><p>Requests today · UTC</p><div class="usage-detail" id="usage-do-duration">Duration — · CPU —</div></article>
+      <article class="usage-card"><h5>Workers</h5><div class="usage-number" id="usage-workers-requests">—</div><p>Month to date · UTC</p><div class="usage-detail" id="usage-workers-cpu">CPU time: —</div></article>
+      <article class="usage-card"><h5>Workers KV</h5><div class="usage-number" id="usage-kv-ops">—</div><p>Month to date · UTC</p><div class="usage-detail" id="usage-kv-breakdown">Reads — · Writes — · Deletes — · Lists —</div></article>
+      <article class="usage-card"><h5>Durable Objects</h5><div class="usage-number" id="usage-do-requests">—</div><p>Month to date · UTC</p><div class="usage-detail" id="usage-do-duration">Duration — · CPU —</div></article>
     </div>
     <div class="usage-foot">
       <span id="usage-plan">Plan: Workers Free · account plan confirmed</span>
@@ -57,10 +57,9 @@
       <div class="row"><span>Display</span><b id="desktop-display-state">Waiting for VM agent</b></div>
       <div class="row"><span>Pointer mode</span><b>Absolute position · normalized 0–1</b></div>
     </div>
-    <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="auth-button" id="desktop-connect">Connect desktop</button><button type="button" class="auth-button" id="desktop-disconnect" disabled>Disconnect</button></div>
+    <div class="desktop-toolbar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="auth-button" id="desktop-connect">Connect desktop</button><button type="button" class="auth-button" id="desktop-disconnect" disabled>Disconnect</button><button type="button" id="desktop-fullscreen" class="auth-button" aria-label="Enter fullscreen" aria-pressed="false">⛶ Fullscreen</button><span class="desktop-fps" aria-live="off">FPS <b id="desktop-fps">—</b></span></div>
     <div id="desktop-viewport" tabindex="0" role="application" aria-label="Remote VM display"
       style="position:relative;aspect-ratio:16/9;min-height:260px;margin-top:14px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#05080e;display:grid;place-items:center;outline:none">
-      <button type="button" id="desktop-fullscreen" class="desktop-fullscreen-button" aria-label="Enter fullscreen" aria-pressed="false">⛶ Fullscreen</button>
       <div id="desktop-placeholder" style="padding:24px;text-align:center;color:#94a3b8;font-size:12px">
         <strong style="display:block;color:#dbe6f7;margin-bottom:7px">Remote display is not connected</strong>
         Connect to the active Debian desktop through the authenticated VM agent.
