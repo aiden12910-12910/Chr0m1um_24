@@ -1,0 +1,19 @@
+[Unit]
+Description=Chr0m1um VM Remote Desktop Agent
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data/Chr0m1um/remote
+Environment=HOME=/data/home
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/dev/null
+Environment=PYTHONUNBUFFERED=1
+# Wait for the X11 socket to appear; the agent then verifies that real capture works.
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 180); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 1; done; echo "X11 socket :1 did not appear within 180 seconds" >&2; exit 1'
+ExecStart=/data/Chr0m1um/venv/bin/python -u /data/Chr0m1um/remote/vm_desktop_agent.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
