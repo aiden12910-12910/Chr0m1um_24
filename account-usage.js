@@ -26,7 +26,7 @@
       $("usage-workers-cpu").textContent = workers ? "CPU: " + number((workers.cpuTimeUs / 1000).toFixed(1)) + " ms · Duration: " + number(workers.duration.toFixed(2)) + " GB-s" : "Workers analytics unavailable";
       const kv = data.kv?.data;
       if (kv) {
-        const total = Object.values(kv).reduce((sum, n) => sum + Number(n || 0), 0);
+        const total = Number(kv.read || 0) + Number(kv.write || 0) + Number(kv.delete || 0) + Number(kv.list || 0);
         $("usage-kv-ops").textContent = number(total);
         $("usage-kv-breakdown").textContent = "Reads " + number(kv.read || 0) + " · Writes " + number(kv.write || 0) + " · Deletes " + number(kv.delete || 0) + " · Lists " + number(kv.list || 0);
       } else {
@@ -38,7 +38,7 @@
       $("usage-do-duration").textContent = durable ? "Duration " + number(durable.periodic.duration.toFixed(2)) + " GB-s · CPU " + number((durable.periodic.cpuTime / 1000).toFixed(1)) + " ms · WS messages " + number(durable.periodic.inboundMessages + durable.periodic.outboundMessages) : "Durable Objects analytics unavailable";
       $("usage-plan").textContent = "Plan: Workers Free · account plan confirmed";
       $("usage-quota-note").textContent = "Quota ceilings: not provided by Analytics API; no guessed remaining balance.";
-      $("usage-state").textContent = (data.partial ? "Some datasets unavailable · " : "All available datasets loaded · ") + "Today 00:00 UTC → now · " + data.date_utc + " · Updated " + new Date(data.fetched_at).toLocaleTimeString();
+      $("usage-state").textContent = (data.partial ? "Some datasets unavailable · " : "All available datasets loaded · ") + "Month-to-date UTC · " + data.date_utc + " · Updated " + new Date(data.fetched_at).toLocaleTimeString();
       $("system-updated").textContent = "Updated " + new Date(data.fetched_at).toLocaleTimeString();
     } catch (error) {
       if (state) state.textContent = "Usage unavailable: " + error.message;
