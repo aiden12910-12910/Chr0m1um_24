@@ -39,6 +39,8 @@ Do not run destructive VM lifecycle tests as part of routine remote-desktop vali
 - **Panel says Handshaking indefinitely:** inspect agent logs and confirm the VM desktop/X11 session is available.
 - **Panel says Session expired:** complete a fresh Turnstile challenge and reconnect.
 - **Agent service failed:** inspect the journal, verify the protected token file exists, and check Python dependencies/display access before restarting.
+- **Repeated X11 capture errors:** the agent now rebuilds its MSS/X11 capture connection and keeps the current relay session if capture recovers. If recovery repeatedly fails, inspect whether the VM graphical session or X11 display is restarting.
+- **Agent starts before the desktop:** compare the installed user unit with [systemd/chr0m1um-agent.service](systemd/chr0m1um-agent.service); the unit waits for the X11 socket and the agent verifies actual capture readiness before starting its queue connection.
 - **Worker API unavailable:** check the existing Worker deployment and Cloudflare bindings; do not rotate secrets as a first troubleshooting step.
 - **Frames stop but socket remains paired:** inspect agent logs and VM CPU/memory. A stale frame stream is not reported as Live indefinitely.
 
