@@ -31,6 +31,12 @@ Never put secret values in GitHub, browser JavaScript, issue comments, screensho
 
 Merging GitHub code does not deploy the Worker or update the Python file already running on the VM.
 
+## systemd user service reference
+
+The maintained unit template is [systemd/chr0m1um-agent.service](systemd/chr0m1um-agent.service). It waits for the X11 socket before launching the agent. The Python agent additionally verifies that X11 accepts a real image capture before importing PyAutoGUI, so socket appearance alone is not treated as graphical readiness.
+
+When updating an existing VM, compare the installed unit with this template before replacing it. Preserve the existing user, paths, environment, token file, and any local overrides. Do not blindly overwrite a working local unit.
+
 ## Safe VM agent update
 
 Run on the InstaBox VM as the same Linux user that owns the existing service:
