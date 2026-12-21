@@ -27,8 +27,6 @@ FPS = max(1, min(int(os.environ.get("CHR0M1UM_STREAM_FPS", "12")), 15))
 JPEG_QUALITY = max(35, min(int(os.environ.get("CHR0M1UM_JPEG_QUALITY", "65")), 85))
 MAX_FRAME_BYTES = 1_500_000
 PAIRING_TIMEOUT_SECONDS = 35.0
-pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0
 PRESSED_KEYS: set[str] = set()
 PRESSED_BUTTONS: set[str] = set()
 
@@ -90,6 +88,8 @@ def wait_for_x11(timeout: float = 180.0) -> tuple[int, int]:
                 width, height = int(shot.width), int(shot.height)
             if pyautogui is None:
                 import pyautogui as desktop_input
+                desktop_input.FAILSAFE = True
+                desktop_input.PAUSE = 0
                 desktop_input.FAILSAFE = True
                 desktop_input.PAUSE = 0
                 pyautogui = desktop_input
@@ -206,44 +206,44 @@ async def run_session(session_id: str, token: str) -> None:
             frame_interval = 1.0 / FPS
             next_frame = time.monotonic()
             while True:
-                    receive_timeout = 0.5 if not paired else 0.01
-                    try:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=receive_timeout)
-                        if isinstance(raw, str):
-                            try:
-                                message = json.loads(raw)
-                                message_type = message.get("type")
-                                if message_type == "relay_connected":
-                                    if message.get("paired"):
-                                        await mark_paired()
-                                elif message_type == "peer_connected":
-                                    if message.get("role") == "panel":
-                                        await mark_paired()
-                                elif message_type == "peer_disconnected":
-                                    print(
-                                        f"[Chr0m1um] Panel disconnected from session "
-                                        f"{session_id[:8]}. Returning to session discovery."
-                                    )
-                                    return
-                                elif message_type == "panel_hello":
+                receive_timeout = 0.5 if not paired else 0.01
+                try:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=receive_timeout)
+                    if isinstance(raw, str):
+                        try:
+                            message = json.loads(raw)
+                            message_type = message.get("type")
+                            if message_type == "relay_connected":
+                                if message.get("paired"):
                                     await mark_paired()
-                                elif paired:
-                                    handle_input(message, width, height)
-                            except (ValueError, TypeError, pyautogui.FailSafeException) as exc:
-                                if paired:
-                                    await ws.send(json.dumps({
-                                        "type": "input_error", "error": str(exc)[:160]
-                                    }))
-                    except asyncio.TimeoutError:
-                        if not paired and time.monotonic() >= pairing_deadline:
-                            print(
-                                f"[Chr0m1um] Session {session_id[:8]} was not paired "
-                                f"within {PAIRING_TIMEOUT_SECONDS:.0f}s; abandoning it "
-                                "and returning to session discovery."
-                            )
-                            return
+                            elif message_type == "peer_connected":
+                                if message.get("role") == "panel":
+                                    await mark_paired()
+                            elif message_type == "peer_disconnected":
+                                print(
+                                    f"[Chr0m1um] Panel disconnected from session "
+                                    f"{session_id[:8]}. Returning to session discovery."
+                                )
+                                return
+                            elif message_type == "panel_hello":
+                                await mark_paired()
+                            elif paired:
+                                handle_input(message, width, height)
+                        except (ValueError, TypeError, pyautogui.FailSafeException) as exc:
+                            if paired:
+                                await ws.send(json.dumps({
+                                    "type": "input_error", "error": str(exc)[:160]
+                                }))
+                except asyncio.TimeoutError:
+                    if not paired and time.monotonic() >= pairing_deadline:
+                        print(
+                            f"[Chr0m1um] Session {session_id[:8]} was not paired "
+                            f"within {PAIRING_TIMEOUT_SECONDS:.0f}s; abandoning it "
+                            "and returning to session discovery."
+                        )
+                        return
 
-                    now = time.monotonic()
+                now = time.monotonic()
                 if paired and now >= next_frame:
                     try:
                         frame = capture_jpeg(capture)
@@ -276,12 +276,16 @@ async def run_session(session_id: str, token: str) -> None:
                 except Exception:
                     pass
             for key in tuple(PRESSED_KEYS):
-                try: pyautogui.keyUp(key)
-                except Exception: pass
+                try:
+                    pyautogui.keyUp(key)
+                except Exception:
+                    pass
                 PRESSED_KEYS.discard(key)
             for button in tuple(PRESSED_BUTTONS):
-                try: pyautogui.mouseUp(button=button)
-                except Exception: pass
+                try:
+                    pyautogui.mouseUp(button=button)
+                except Exception:
+                    pass
                 PRESSED_BUTTONS.discard(button)
 
 async def main() -> None:
