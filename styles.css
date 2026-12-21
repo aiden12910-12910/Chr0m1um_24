@@ -102,3 +102,7 @@ ol[style]{color:#475467!important}
 .usage-foot{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;color:var(--muted);font-size:10px}
 @media(max-width:900px){.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.usage-grid{grid-template-columns:1fr}.usage-heading{align-items:flex-start;flex-direction:column}.status-grid{grid-template-columns:1fr}}
+
+/* Remote desktop toolbar metrics; controls stay outside the streamed VM image. */
+.desktop-toolbar{min-height:38px}.desktop-fps{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:7px 11px;background:#f8fafc;color:var(--muted);font-size:11px}.desktop-fps b{color:var(--text);font-variant-numeric:tabular-nums;min-width:3.5em}
+#desktop-viewport:fullscreen{width:100vw;height:100vh;}
