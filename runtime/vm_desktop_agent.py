@@ -90,8 +90,6 @@ def wait_for_x11(timeout: float = 180.0) -> tuple[int, int]:
                 import pyautogui as desktop_input
                 desktop_input.FAILSAFE = True
                 desktop_input.PAUSE = 0
-                desktop_input.FAILSAFE = True
-                desktop_input.PAUSE = 0
                 pyautogui = desktop_input
             print(f"[Chr0m1um] X11 display ready; capture initialized at {width}x{height}.")
             return width, height
@@ -294,6 +292,7 @@ async def main() -> None:
     retry_delay = 2.0
     while True:
         try:
+            await asyncio.to_thread(wait_for_x11, 180.0)
             session_id = await discover_session(token)
             await run_session(session_id, token)
             retry_delay = 2.0
