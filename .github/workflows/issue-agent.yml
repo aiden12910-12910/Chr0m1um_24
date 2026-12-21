@@ -41,7 +41,7 @@ jobs:
             }
 
             const command = String(context.payload.comment?.body ?? "").trim();
-            if (!command.startsWith("/agent analyze")) {
+            if (!/^\/agent analyze(?:\s|$)/.test(command)) {
               core.notice("No supported Agent command; skipping.");
               return;
             }
@@ -58,7 +58,7 @@ jobs:
               owner, repo, issue_number: issue.number, per_page: 100
             });
             const marker = `<!-- chr0m1um-agent:analysis issue=${issue.number} -->`;
-            if (comments.some(c => String(c.body ?? "").includes(marker))) {
+            if (comments.some(c => c.user?.login === "github-actions[bot]" && String(c.body ?? "").includes(marker))) {
               core.notice("This Issue has already received its one bootstrap analysis. No additional model request was sent.");
               return;
             }
@@ -111,7 +111,8 @@ jobs:
               JSON.stringify(issueData, null, 2)
             ].join("\n\n");
 
-            const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${encodeURIComponent(process.env.CHR0M1UM_MODEL)}`;
+            const model = "@cf/zai-org/glm-4.7-flash";
+            const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
             const response = await fetch(endpoint, {
               method: "POST",
               headers: {
