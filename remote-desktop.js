@@ -28,6 +28,10 @@
   let handshakeTimer = null;
   let frameWatchdog = null;
   let lastFrameAt = 0;
+  let fpsWindowStartedAt = performance.now();
+  let fpsFrames = 0;
+  let fpsValue = 0;
+  const fpsElement = $("desktop-fps");
 
   function setStatus(value) { status.textContent = value; const item = $("sys-desktop"); if (item) item.textContent = value; }
   function setDisplay(value) { displayStatus.textContent = value; }
@@ -75,6 +79,15 @@
             setDisplay(frameSize.width + " × " + frameSize.height);
             if (placeholder) placeholder.hidden = true;
             lastFrameAt = Date.now();
+            fpsFrames++;
+            const fpsNow = performance.now();
+            const fpsElapsed = fpsNow - fpsWindowStartedAt;
+            if (fpsElapsed >= 1000) {
+              fpsValue = fpsFrames * 1000 / fpsElapsed;
+              if (fpsElement) fpsElement.textContent = fpsValue.toFixed(1);
+              fpsFrames = 0;
+              fpsWindowStartedAt = fpsNow;
+            }
             retryCount = 0;
             setStatus("Live");
             setRuntimeBridge("Live");
@@ -307,6 +320,8 @@
     if (frameWatchdog) clearInterval(frameWatchdog);
     frameWatchdog = null;
     lastFrameAt = 0;
+    fpsFrames = 0; fpsValue = 0; fpsWindowStartedAt = performance.now();
+    if (fpsElement) fpsElement.textContent = "—";
     retryTimer = handshakeTimer = null;
     const current = socket;
     socket = null;
@@ -344,7 +359,7 @@
   function syncFullscreenButton() {
     const active = document.fullscreenElement === viewport;
     if (!fullscreenButton) return;
-    fullscreenButton.textContent = active ? "⛶ Exit fullscreen" : "⛶ Fullscreen";
+    fullscreenButton.textContent = active ? "⛶ Exit fullscreen (Esc)" : "⛶ Fullscreen";
     fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
     fullscreenButton.setAttribute("aria-pressed", String(active));
   }

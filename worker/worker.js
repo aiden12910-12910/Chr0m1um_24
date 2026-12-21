@@ -109,8 +109,9 @@ export default {
    }
    const now = new Date();
    const date = now.toISOString().slice(0, 10);
-   // All account usage cards share the current UTC day: 00:00 through query time.
-   const windowStart = date + "T00:00:00.000Z";
+   const monthStart = date.slice(0, 8) + "01";
+   // Match the Cloudflare Dashboard month-to-date view (UTC, month start through now).
+   const windowStart = monthStart + "T00:00:00.000Z";
    const query = async (selection) => {
     const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
      method: "POST",
@@ -124,10 +125,10 @@ export default {
     return payload.data?.viewer?.accounts?.[0] || {};
    };
    const results = await Promise.allSettled([
-    query(`workersInvocationsAdaptive(filter: { scriptName: "chr0m1um-vm-cc-api", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
-    query(`kvOperationsAdaptiveGroups(filter: { namespaceId: "3db6e9011af24306a1f3a59e4263f181", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
-    query(`durableObjectsInvocationsAdaptiveGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { requests } }`),
-    query(`durableObjectsPeriodicGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${date}", date_leq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
+    query(`workersInvocationsAdaptive(filter: { scriptName: "chr0m1um-vm-cc-api", date_geq: "${monthStart}", date_leq: "${date}" }, limit: 10000) { sum { requests cpuTimeUs duration } }`),
+    query(`kvOperationsAdaptiveGroups(filter: { namespaceId: "3db6e9011af24306a1f3a59e4263f181", date_geq: "${monthStart}", date_leq: "${date}" }, limit: 10000) { sum { requests } dimensions { actionType } }`),
+    query(`durableObjectsInvocationsAdaptiveGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${monthStart}", date_leq: "${date}" }, limit: 10000) { sum { requests } }`),
+    query(`durableObjectsPeriodicGroups(filter: { namespaceId: "d35509f664424c2ca42e4a94261e1c20", date_geq: "${monthStart}", date_leq: "${date}" }, limit: 10000) { sum { cpuTime duration inboundWebsocketMsgCount outboundWebsocketMsgCount } }`)
    ]);
    const value = (index, key) => results[index].status === "fulfilled" ? results[index].value[key] : null;
    const workers = value(0, "workersInvocationsAdaptive")?.reduce((a, x) => ({
@@ -137,7 +138,8 @@ export default {
    }), { requests: 0, cpuTimeUs: 0, duration: 0 }) || null;
    const kvGroups = value(1, "kvOperationsAdaptiveGroups");
    const kv = kvGroups ? kvGroups.reduce((a, x) => {
-    const key = String(x.dimensions?.actionType || "").toLowerCase();
+    const action = String(x.dimensions?.actionType || "").toLowerCase();
+    const key = ({get:"read", getwithmetadata:"read", read:"read", put:"write", write:"write", delete:"delete", list:"list"})[action] || action;
     a[key] = (a[key] || 0) + Number(x.sum?.requests || 0);
     return a;
    }, {}) : null;
@@ -153,7 +155,7 @@ export default {
    } : null;
    return json({
     ok: true, source: "Cloudflare GraphQL Analytics API", date_utc: date,
-    window_start_utc: windowStart, window_end_utc: now.toISOString(),
+    window_start_utc: windowStart, window_end_utc: now.toISOString(), period: "month_to_date_utc",
     fetched_at: now.toISOString(),
     workers: { data: workers, available: results[0].status === "fulfilled" },
     kv: { data: kv, available: results[1].status === "fulfilled" },
